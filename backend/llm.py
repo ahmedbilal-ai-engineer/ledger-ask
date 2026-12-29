@@ -253,6 +253,39 @@ def _discover_cheapest_flash_model(client: genai.Client) -> Optional[str]:
     return None
 
 
+# Native Gemini OpenAPI schema (no Pydantic "default" or "anyOf" keys that trigger HTTP 400)
+_GEMINI_RESPONSE_SCHEMA = types.Schema(
+    type=types.Type.OBJECT,
+    properties={
+        "status": types.Schema(
+            type=types.Type.STRING,
+            enum=["ready", "needs_clarification"],
+        ),
+        "sql_query": types.Schema(type=types.Type.STRING),
+        "chart_type": types.Schema(
+            type=types.Type.STRING,
+            enum=["kpi", "bar", "line", "table"],
+        ),
+        "title": types.Schema(type=types.Type.STRING),
+        "explanation": types.Schema(type=types.Type.STRING),
+        "question": types.Schema(type=types.Type.STRING),
+        "options": types.Schema(
+            type=types.Type.ARRAY,
+            items=types.Schema(type=types.Type.STRING),
+        ),
+    },
+    required=["status"],
+)
+
+
+def _is_invalid_argument_error(exc: Exception) -> bool:
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if code == 400:
+        msg = str(exc).lower()
+        return "api key" not in msg and "api_key" not in msg
+    return False
+
+
 def _call_gemini_api(
     question: str,
     clarification: Optional[str],
@@ -260,7 +293,7 @@ def _call_gemini_api(
     api_key: str,
     max_output_tokens: int,
 ) -> tuple[LLMOutcome, LLMUsageMeta]:
-    """Execute a single non-retried, token-capped Gemini API call with automatic Flash-Lite 404 recovery."""
+    """Execute a single non-retried, token-capped Gemini API call with automatic 404/400 recovery."""
     global _RESOLVED_WORKING_MODEL
 
     clean_api_key = api_key.strip().strip('"').strip("'")
@@ -270,38 +303,37 @@ def _call_gemini_api(
     client = genai.Client(api_key=clean_api_key, http_options=http_options)
 
     user_prompt = (
-        f"Question: {question}\nClarification: {clarification}\nReturn status='ready' SQL."
+        f"Question: {question}\nClarification: {clarification}\nReturn JSON with status='ready', sql_query, chart_type, title, explanation."
         if clarification
-        else f"Question: {question}"
+        else f"Question: {question}\nReturn JSON matching status='needs_clarification' (question, options) OR status='ready' (sql_query, chart_type, title, explanation)."
     )
 
-    def _invoke(target_model: str, include_thinking_zero: bool):
+    def _invoke(target_model: str, use_schema: bool):
         config_kwargs: dict = {
             "system_instruction": COMPACT_SYSTEM_PROMPT,
             "temperature": 0.0,
             "max_output_tokens": max_output_tokens,
             "response_mime_type": "application/json",
-            "response_schema": _GeminiWireSchema,
         }
-        if include_thinking_zero and hasattr(types, "ThinkingConfig"):
-            config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+        if use_schema:
+            config_kwargs["response_schema"] = _GEMINI_RESPONSE_SCHEMA
         return client.models.generate_content(
             model=target_model,
             contents=user_prompt,
             config=types.GenerateContentConfig(**config_kwargs),
         )
 
-    def _invoke_with_thinking_fallback(target_model: str):
+    def _invoke_with_schema_fallback(target_model: str):
         try:
-            return _invoke(target_model, include_thinking_zero=True)
+            return _invoke(target_model, use_schema=True)
         except Exception as exc:
             if _is_rate_limit_error(exc):
                 raise GeminiRateLimitError(
                     "Rate limit reached on the demo AI key. Please wait a moment and try again."
                 ) from exc
-            if _is_thinking_config_error(exc):
-                logger.warning("Model %s rejected thinking_budget=0; retrying without thinking_config.", target_model)
-                return _invoke(target_model, include_thinking_zero=False)
+            if _is_invalid_argument_error(exc):
+                logger.warning("Model %s returned 400 with response_schema; retrying with JSON mode.", target_model)
+                return _invoke(target_model, use_schema=False)
             raise
 
     with _RESOLVED_MODEL_LOCK:
@@ -319,7 +351,7 @@ def _call_gemini_api(
     for candidate in candidates:
         active_model = candidate
         try:
-            response = _invoke_with_thinking_fallback(candidate)
+            response = _invoke_with_schema_fallback(candidate)
             break
         except Exception as exc:
             if _is_model_not_found_error(exc):
@@ -333,7 +365,7 @@ def _call_gemini_api(
         if discovered and discovered not in candidates:
             active_model = discovered
             logger.info("Discovered available Gemini Flash model on this API key: %s", discovered)
-            response = _invoke_with_thinking_fallback(discovered)
+            response = _invoke_with_schema_fallback(discovered)
         elif last_404_exc is not None:
             raise last_404_exc
         else:
