@@ -1,9 +1,12 @@
 """LedgerAsk FastAPI application."""
 
+from pathlib import Path
 from typing import Union
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from backend.config import get_settings
 from backend.db import execute_tenant_query, get_tenant_by_slug, list_tenants
@@ -133,3 +136,24 @@ def ask_ledger(payload: AskRequest):
         tenant_name=tenant["name"],
         mode="live",
     )
+
+
+_DIST_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+_ASSETS_DIR = _DIST_DIR / "assets"
+
+if _ASSETS_DIR.is_dir():
+    app.mount("/assets", StaticFiles(directory=str(_ASSETS_DIR)), name="assets")
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def serve_spa(full_path: str):
+    if full_path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="API endpoint not found.")
+    if _DIST_DIR.is_dir():
+        candidate = (_DIST_DIR / full_path).resolve()
+        if full_path and candidate.is_file() and _DIST_DIR in candidate.parents:
+            return FileResponse(str(candidate))
+        index_html = _DIST_DIR / "index.html"
+        if index_html.is_file():
+            return FileResponse(str(index_html))
+    raise HTTPException(status_code=404, detail="Frontend build not found.")
