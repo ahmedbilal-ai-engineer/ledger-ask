@@ -50,15 +50,18 @@ LLMOutcome = Union[SQLResult, ClarificationRequest]
 class AskRequest(BaseModel):
     # Length is validated explicitly in /api/ask so out-of-bounds prompts return HTTP 400.
     question: str
-    tenant_slug: str = Field(default="archival-ledger", min_length=1, max_length=60)
+    tenant_slug: str = Field(default="ledgerask-demo", min_length=1, max_length=60)
     clarification: Optional[str] = Field(default=None, max_length=200)
 
 
-class TenantResponse(BaseModel):
-    tenant_id: str
+class PublicTenantResponse(BaseModel):
+    """Single-company public branding payload — never exposes other tenants or internal UUIDs."""
+
     slug: str
     name: str
-    logo_url: Optional[str] = "/logo.png"
+    tagline: Optional[str] = None
+    logo_url: Optional[str] = None
+    logo_svg: Optional[str] = None
     theme_json: dict[str, Any]
 
 

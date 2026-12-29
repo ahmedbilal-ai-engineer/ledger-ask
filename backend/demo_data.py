@@ -1,8 +1,26 @@
-"""Fallback tenant metadata, schema metadata, and demo query results when DB/LLM env vars are unset."""
+"""Fallback single-tenant branding, schema metadata, and distinct industry demo datasets."""
 
 from typing import Any
 
 from backend.schemas import ColumnSchema, TableSchema
+
+TENANT_SLUG_ALIASES: dict[str, str] = {
+    "ledgerask-demo": "ledgerask-demo",
+    "archival-ledger": "ledgerask-demo",
+    "demo": "ledgerask-demo",
+    "northstar-analytics": "northstar-analytics",
+    "swiss-blueprint": "northstar-analytics",
+    "northstar": "northstar-analytics",
+    "kestrel-capital": "kestrel-capital",
+    "espresso-brass": "kestrel-capital",
+    "kestrel": "kestrel-capital",
+}
+
+
+def normalize_tenant_slug(slug: str) -> str:
+    cleaned = (slug or "").strip().lower()
+    return TENANT_SLUG_ALIASES.get(cleaned, cleaned or "ledgerask-demo")
+
 
 SCHEMA_TABLES: list[TableSchema] = [
     TableSchema(
@@ -56,37 +74,44 @@ SCHEMA_TABLES: list[TableSchema] = [
             ColumnSchema(name="visited_at", type="TIMESTAMPTZ", constraint="NOT NULL"),
         ],
     ),
-    TableSchema(
-        name="tenants",
-        description="White-label company configuration, branding, and theme tokens.",
-        rls_enabled=False,
-        columns=[
-            ColumnSchema(name="tenant_id", type="UUID", constraint="PK"),
-            ColumnSchema(name="slug", type="VARCHAR(50)", constraint="UNIQUE"),
-            ColumnSchema(name="name", type="VARCHAR(100)", constraint="NOT NULL"),
-            ColumnSchema(name="logo_url", type="TEXT", constraint="NULL"),
-            ColumnSchema(name="theme_json", type="JSONB", constraint="NOT NULL"),
-        ],
-    ),
 ]
 
-DEFAULT_TENANTS: list[dict[str, Any]] = [
-    {
+NORTHSTAR_LOGO_SVG = (
+    '<svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Northstar Analytics">'
+    '<rect x="2" y="2" width="32" height="32" rx="6" stroke="#1B4D89" stroke-width="1.75"/>'
+    '<path d="M18 6L20.8 15.2L30 18L20.8 20.8L18 30L15.2 20.8L6 18L15.2 15.2L18 6Z" stroke="#1B4D89" stroke-width="1.75" stroke-linejoin="miter"/>'
+    '<circle cx="18" cy="18" r="2.2" fill="#D97706"/>'
+    "</svg>"
+)
+
+KESTREL_LOGO_SVG = (
+    '<svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Kestrel Capital">'
+    '<path d="M18 3L31 8.5V18.5C31 25.4 25.4 30.8 18 33C10.6 30.8 5 25.4 5 18.5V8.5L18 3Z" stroke="#C89D66" stroke-width="1.6"/>'
+    '<path d="M13 11.5V24.5M13 18.2L22.5 11.5M16.8 15.6L23 24.5" stroke="#C89D66" stroke-width="1.8" stroke-linecap="square"/>'
+    '<circle cx="24" cy="11.5" r="1.5" fill="#7B9E89"/>'
+    "</svg>"
+)
+
+DEFAULT_TENANTS_BY_SLUG: dict[str, dict[str, Any]] = {
+    "ledgerask-demo": {
         "tenant_id": "8f1a4b2c-9d3e-4f10-a1b2-3c4d5e6fc402",
-        "slug": "archival-ledger",
+        "slug": "ledgerask-demo",
         "name": "LedgerAsk Demo",
+        "tagline": "Specialty Goods & Archival Print Ledger",
         "logo_url": "/logo.png",
+        "logo_svg": None,
         "theme_json": {
-            "id": "archival-ledger",
-            "label": "Archival Ledger",
+            "slug": "ledgerask-demo",
             "brandName": "LedgerAsk Demo",
-            "domain": "demo.ledgerask.com",
+            "tagline": "Specialty Goods & Archival Print Ledger",
+            "industry": "Specialty Goods & Print",
             "canvas": "#F7F5F0",
             "surface": "#FFFFFF",
             "border": "#E5E0D8",
             "ink": "#1C1917",
             "muted": "#6B655D",
             "accent": "#1F4E46",
+            "accentInk": "#FFFFFF",
             "accentSoft": "rgba(31, 78, 70, 0.08)",
             "clarify": "#C2593F",
             "clarifySoft": "rgba(194, 89, 63, 0.08)",
@@ -100,22 +125,25 @@ DEFAULT_TENANTS: list[dict[str, Any]] = [
             "fontMono": "IBM Plex Mono",
         },
     },
-    {
+    "northstar-analytics": {
         "tenant_id": "3b9e7c10-5a2d-4c88-b9f1-8e7d6c5b7d18",
-        "slug": "swiss-blueprint",
+        "slug": "northstar-analytics",
         "name": "Northstar Analytics",
-        "logo_url": "/logo.png",
+        "tagline": "B2B SaaS Telemetry & Revenue Intelligence",
+        "logo_url": None,
+        "logo_svg": NORTHSTAR_LOGO_SVG,
         "theme_json": {
-            "id": "swiss-blueprint",
-            "label": "Swiss Blueprint",
+            "slug": "northstar-analytics",
             "brandName": "Northstar Analytics",
-            "domain": "northstar.ledgerask.com",
+            "tagline": "B2B SaaS Telemetry & Revenue Intelligence",
+            "industry": "B2B SaaS",
             "canvas": "#F3F5F7",
             "surface": "#FFFFFF",
             "border": "#D5DCE2",
             "ink": "#111820",
             "muted": "#5A6675",
             "accent": "#1B4D89",
+            "accentInk": "#FFFFFF",
             "accentSoft": "rgba(27, 77, 137, 0.08)",
             "clarify": "#D97706",
             "clarifySoft": "rgba(217, 119, 6, 0.09)",
@@ -129,22 +157,25 @@ DEFAULT_TENANTS: list[dict[str, Any]] = [
             "fontMono": "JetBrains Mono",
         },
     },
-    {
+    "kestrel-capital": {
         "tenant_id": "a21d8f40-6e3b-4a91-9c44-2f1e0d9c9e54",
-        "slug": "espresso-brass",
+        "slug": "kestrel-capital",
         "name": "Kestrel Capital",
-        "logo_url": "/logo.png",
+        "tagline": "Private Wealth & Cross-Border Advisory",
+        "logo_url": None,
+        "logo_svg": KESTREL_LOGO_SVG,
         "theme_json": {
-            "id": "espresso-brass",
-            "label": "Espresso & Brass",
+            "slug": "kestrel-capital",
             "brandName": "Kestrel Capital",
-            "domain": "kestrel.ledgerask.com",
+            "tagline": "Private Wealth & Cross-Border Advisory",
+            "industry": "Advisory & Wealth",
             "canvas": "#141210",
             "surface": "#1E1B18",
             "border": "#302B26",
             "ink": "#F2ECE4",
             "muted": "#9E9488",
             "accent": "#C89D66",
+            "accentInk": "#141210",
             "accentSoft": "rgba(200, 157, 102, 0.14)",
             "clarify": "#7B9E89",
             "clarifySoft": "rgba(123, 158, 137, 0.14)",
@@ -158,44 +189,17 @@ DEFAULT_TENANTS: list[dict[str, Any]] = [
             "fontMono": "Fira Code",
         },
     },
-]
+}
 
-VAGUE_TRIGGERS = (
-    "best",
-    "top",
-    "most active",
-    "biggest",
-    "popular",
-    "performing",
-    "valuable",
-    "loyal",
-)
-
-EXPLICIT_METRIC_HINTS = (
-    "revenue",
-    "spend",
-    "spent",
-    "amount",
-    "order count",
-    "orders",
-    "visits",
-    "visit",
-    "quantity",
-    "units",
-    "average order",
-    "aov",
-    "signup",
-    "signed up",
-)
+VAGUE_TRIGGERS = ("best", "top", "most active", "biggest", "popular", "performing", "valuable", "loyal")
+EXPLICIT_METRIC_HINTS = ("revenue", "spend", "spent", "amount", "order count", "orders", "visits", "visit", "quantity", "units", "average order", "aov", "signup", "signed up")
 
 
 def is_demo_ambiguous(question: str, clarification: str | None) -> bool:
     if clarification:
         return False
     lower = question.lower()
-    has_vague = any(term in lower for term in VAGUE_TRIGGERS)
-    has_explicit = any(hint in lower for hint in EXPLICIT_METRIC_HINTS)
-    return has_vague and not has_explicit
+    return any(t in lower for t in VAGUE_TRIGGERS) and not any(h in lower for h in EXPLICIT_METRIC_HINTS)
 
 
 def build_demo_clarification(question: str, tenant_slug: str) -> dict[str, Any]:
@@ -220,277 +224,194 @@ def build_demo_clarification(question: str, tenant_slug: str) -> dict[str, Any]:
 
 
 TENANT_DEMO_ROWS: dict[str, dict[str, dict[str, Any]]] = {
-    "archival-ledger": {
+    "ledgerask-demo": {
         "revenue": {
             "title": "Top Customers by Total Revenue",
-            "explanation": "Last calendar month · Completed orders ranked by total revenue.",
+            "explanation": "Last calendar month · Completed specialty goods & print orders.",
             "chart_type": "bar",
             "columns": ["customer", "city", "orders", "total_revenue"],
             "rows": [
-                ["Maya Patel", "Austin", 6, 12480.00],
-                ["Daniel Brooks", "Chicago", 5, 9640.00],
-                ["Sana Tariq", "Seattle", 6, 7920.00],
-                ["Liam O'Connor", "Boston", 4, 5410.00],
-                ["Hannah Kim", "Portland", 11, 5280.00],
+                ["Zainab Qureshi", "Lahore", 4, 1120.00],
+                ["Oliver Grant", "London", 5, 950.00],
+                ["Ayesha Malik", "Lahore", 6, 744.00],
+                ["Hamza Siddiqui", "Karachi", 13, 494.00],
+                ["Bilal Mahmood", "Karachi", 9, 324.00],
             ],
         },
         "orders": {
             "title": "Top Customers by Order Count",
-            "explanation": "Last calendar month · Completed orders ranked by frequency.",
+            "explanation": "Last calendar month · Completed orders ranked by purchase frequency.",
             "chart_type": "bar",
             "columns": ["customer", "city", "order_count", "total_revenue"],
             "rows": [
-                ["Omar Farooq", "New York", 14, 4900.00],
-                ["Hannah Kim", "Portland", 11, 5280.00],
-                ["Maya Patel", "Austin", 6, 12480.00],
-                ["Sana Tariq", "Seattle", 6, 7920.00],
-                ["Daniel Brooks", "Chicago", 5, 9640.00],
+                ["Hamza Siddiqui", "Karachi", 13, 494.00],
+                ["Bilal Mahmood", "Karachi", 9, 324.00],
+                ["Ayesha Malik", "Lahore", 6, 744.00],
+                ["Oliver Grant", "London", 5, 950.00],
+                ["Zainab Qureshi", "Lahore", 4, 1120.00],
             ],
         },
         "visits": {
             "title": "Top Customers by Repeat Visits",
-            "explanation": "Last calendar month · Distinct sessions logged per customer.",
+            "explanation": "Last calendar month · Distinct storefront sessions logged.",
             "chart_type": "bar",
             "columns": ["customer", "city", "repeat_visits"],
             "rows": [
-                ["Elena Rostova", "San Francisco", 28],
-                ["Omar Farooq", "New York", 23],
-                ["Priya Nair", "Chicago", 19],
-                ["Jonas Lind", "Seattle", 16],
-                ["Maya Patel", "Austin", 12],
+                ["Clara Whitfield", "London", 27],
+                ["Hamza Siddiqui", "Karachi", 20],
+                ["Saad Rehman", "Lahore", 15],
+                ["Zainab Qureshi", "Lahore", 11],
             ],
         },
         "quarter": {
             "title": "Total Revenue This Quarter",
-            "explanation": "Completed orders grouped by product category this quarter.",
+            "explanation": "Completed orders grouped by print & stationery category.",
             "chart_type": "bar",
             "columns": ["category", "orders", "units_sold", "revenue"],
             "rows": [
-                ["Outerwear", 18, 34, 21960.00],
-                ["Leather Goods", 14, 25, 19150.00],
-                ["Accessories", 22, 46, 14800.00],
-                ["Footwear", 16, 22, 8160.00],
+                ["Writing Instruments", 15, 29, 1724.00],
+                ["Print Editions", 8, 13, 1235.00],
+                ["Books", 9, 15, 930.00],
+                ["Notebooks", 17, 17, 646.00],
             ],
         },
         "signups": {
             "title": "Customer Signups by Month",
-            "explanation": "New customer accounts registered over the last 6 months.",
+            "explanation": "New collector accounts registered over the last 6 months.",
             "chart_type": "line",
             "columns": ["month", "new_signups"],
-            "rows": [
-                ["Month -5", 14],
-                ["Month -4", 19],
-                ["Month -3", 23],
-                ["Month -2", 27],
-                ["Month -1", 31],
-                ["Current", 36],
-            ],
+            "rows": [["Month -5", 8], ["Month -4", 11], ["Month -3", 14], ["Month -2", 18], ["Month -1", 22], ["Current", 26]],
         },
     },
-    "swiss-blueprint": {
+    "northstar-analytics": {
         "revenue": {
             "title": "Top Accounts by Total Revenue",
-            "explanation": "Last calendar month · Completed orders ranked by total revenue.",
+            "explanation": "Last calendar month · Completed SaaS subscriptions & audits.",
             "chart_type": "bar",
             "columns": ["customer", "city", "orders", "total_revenue"],
             "rows": [
-                ["Vanguard Logistics", "Rotterdam", 3, 18600.00],
-                ["Meridian Supply", "Hamburg", 5, 14500.00],
-                ["Cobalt Freight", "Zurich", 12, 7200.00],
-                ["Summit Rail Co.", "Munich", 1, 3400.00],
-                ["Apex Coldchain", "Basel", 1, 2900.00],
+                ["Krono Systems GmbH", "Berlin", 4, 9600.00],
+                ["Rhein Dataworks AG", "Berlin", 6, 4740.00],
+                ["Polar Logistics Corp", "Toronto", 8, 2800.00],
+                ["Maple Cloud Inc.", "Toronto", 14, 2744.00],
             ],
         },
         "orders": {
             "title": "Top Accounts by Order Count",
-            "explanation": "Last calendar month · Completed orders ranked by purchase volume.",
+            "explanation": "Last calendar month · Completed seat & tier invoices.",
             "chart_type": "bar",
             "columns": ["customer", "city", "order_count", "total_revenue"],
             "rows": [
-                ["Cobalt Freight", "Zurich", 12, 7200.00],
-                ["Meridian Supply", "Hamburg", 5, 14500.00],
-                ["Vanguard Logistics", "Rotterdam", 3, 18600.00],
-                ["Summit Rail Co.", "Munich", 1, 3400.00],
-                ["Apex Coldchain", "Basel", 1, 2900.00],
+                ["Maple Cloud Inc.", "Toronto", 14, 2744.00],
+                ["Polar Logistics Corp", "Toronto", 8, 2800.00],
+                ["Rhein Dataworks AG", "Berlin", 6, 4740.00],
+                ["Krono Systems GmbH", "Berlin", 4, 9600.00],
             ],
         },
         "visits": {
             "title": "Top Accounts by Repeat Visits",
-            "explanation": "Last calendar month · Distinct telemetry portal sessions logged.",
+            "explanation": "Last calendar month · Telemetry console sessions logged.",
             "chart_type": "bar",
             "columns": ["customer", "city", "repeat_visits"],
             "rows": [
-                ["Harbor Maritime", "Antwerp", 31],
-                ["Cobalt Freight", "Zurich", 18],
-                ["Summit Rail Co.", "Munich", 14],
-                ["Vanguard Logistics", "Rotterdam", 9],
-                ["Meridian Supply", "Hamburg", 7],
+                ["Straits FinTech Pte", "Singapore", 34],
+                ["Maple Cloud Inc.", "Toronto", 22],
+                ["Marina AI Labs", "Singapore", 16],
+                ["Krono Systems GmbH", "Berlin", 11],
             ],
         },
         "quarter": {
             "title": "Total Revenue This Quarter",
-            "explanation": "Completed orders grouped by product category this quarter.",
+            "explanation": "Completed SaaS billings grouped by product tier.",
             "chart_type": "bar",
             "columns": ["category", "orders", "units_sold", "revenue"],
             "rows": [
-                ["Hardware", 20, 31, 28800.00],
-                ["Software", 9, 15, 21750.00],
-                ["Services", 4, 7, 5950.00],
+                ["Enterprise", 5, 5, 12000.00],
+                ["API Platform", 9, 11, 7900.00],
+                ["Data Infra", 11, 11, 3850.00],
+                ["Core SaaS", 14, 56, 2744.00],
             ],
         },
         "signups": {
-            "title": "Account Signups by Month",
-            "explanation": "New enterprise accounts onboarded over the last 6 months.",
+            "title": "Workspace Signups by Month",
+            "explanation": "New B2B accounts onboarded over the last 6 months.",
             "chart_type": "line",
             "columns": ["month", "new_signups"],
-            "rows": [
-                ["Month -5", 6],
-                ["Month -4", 9],
-                ["Month -3", 11],
-                ["Month -2", 14],
-                ["Month -1", 17],
-                ["Current", 21],
-            ],
+            "rows": [["Month -5", 5], ["Month -4", 7], ["Month -3", 10], ["Month -2", 12], ["Month -1", 15], ["Current", 19]],
         },
     },
-    "espresso-brass": {
+    "kestrel-capital": {
         "revenue": {
             "title": "Top Clients by Total Revenue",
-            "explanation": "Last calendar month · Completed advisory and data billings.",
+            "explanation": "Last calendar month · Completed wealth & estate advisory mandates.",
             "chart_type": "bar",
             "columns": ["customer", "city", "orders", "total_revenue"],
             "rows": [
-                ["Aldgate Partners", "London", 4, 24000.00],
-                ["Bayside Endowment", "New York", 4, 18000.00],
-                ["Cairn Wealth", "Edinburgh", 15, 9750.00],
-                ["Elms Credit Fund", "Singapore", 1, 6000.00],
-                ["Falkirk Holdings", "Toronto", 1, 3000.00],
+                ["Alpen Trust AG", "Zurich", 3, 54000.00],
+                ["Limmat Family Partners", "Zurich", 3, 34500.00],
+                ["Al Noor Sovereign Desk", "Dubai", 5, 21000.00],
+                ["Mercer Private Office", "New York", 11, 16500.00],
             ],
         },
         "orders": {
             "title": "Top Clients by Order Count",
-            "explanation": "Last calendar month · Completed engagements ranked by count.",
+            "explanation": "Last calendar month · Completed advisory engagements ranked by count.",
             "chart_type": "bar",
             "columns": ["customer", "city", "order_count", "total_revenue"],
             "rows": [
-                ["Cairn Wealth", "Edinburgh", 15, 9750.00],
-                ["Aldgate Partners", "London", 4, 24000.00],
-                ["Bayside Endowment", "New York", 4, 18000.00],
-                ["Elms Credit Fund", "Singapore", 1, 6000.00],
-                ["Falkirk Holdings", "Toronto", 1, 3000.00],
+                ["Mercer Private Office", "New York", 11, 16500.00],
+                ["Al Noor Sovereign Desk", "Dubai", 5, 21000.00],
+                ["Alpen Trust AG", "Zurich", 3, 54000.00],
+                ["Limmat Family Partners", "Zurich", 3, 34500.00],
             ],
         },
         "visits": {
             "title": "Top Clients by Repeat Visits",
-            "explanation": "Last calendar month · Research desk sessions logged per client.",
+            "explanation": "Last calendar month · Private client portal sessions logged.",
             "chart_type": "bar",
             "columns": ["customer", "city", "repeat_visits"],
             "rows": [
-                ["Dover Family Office", "Geneva", 26],
-                ["Cairn Wealth", "Edinburgh", 19],
-                ["Elms Credit Fund", "Singapore", 15],
-                ["Aldgate Partners", "London", 11],
-                ["Bayside Endowment", "New York", 8],
+                ["Crescent Holdings DIFC", "Dubai", 29],
+                ["Mercer Private Office", "New York", 19],
+                ["Hudson Endowment Group", "New York", 14],
+                ["Alpen Trust AG", "Zurich", 9],
             ],
         },
         "quarter": {
             "title": "Total Revenue This Quarter",
-            "explanation": "Completed client billings grouped by service category.",
+            "explanation": "Completed client billings grouped by advisory practice.",
             "chart_type": "bar",
             "columns": ["category", "orders", "units_sold", "revenue"],
             "rows": [
-                ["Advisory", 9, 9, 48000.00],
-                ["Data", 4, 5, 15000.00],
-                ["Research", 21, 21, 13650.00],
+                ["Estate", 4, 4, 72000.00],
+                ["Advisory", 5, 5, 57500.00],
+                ["Tax", 7, 7, 29400.00],
+                ["Portfolio", 11, 11, 16500.00],
             ],
         },
         "signups": {
             "title": "Client Onboarding by Month",
-            "explanation": "New institutional accounts onboarded over the last 6 months.",
+            "explanation": "New family office & institutional mandates over the last 6 months.",
             "chart_type": "line",
             "columns": ["month", "new_signups"],
-            "rows": [
-                ["Month -5", 4],
-                ["Month -4", 5],
-                ["Month -3", 7],
-                ["Month -2", 8],
-                ["Month -1", 11],
-                ["Current", 13],
-            ],
+            "rows": [["Month -5", 3], ["Month -4", 4], ["Month -3", 5], ["Month -2", 7], ["Month -1", 9], ["Current", 11]],
         },
     },
 }
 
 DEMO_SQL_BY_KIND = {
-    "revenue": """SELECT
-  c.full_name AS customer,
-  c.city,
-  COUNT(o.order_id) AS orders,
-  SUM(o.total_amount) AS total_revenue
-FROM customers c
-JOIN orders o ON o.customer_id = c.customer_id
-WHERE o.status = 'completed'
-  AND o.order_date >= DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')
-  AND o.order_date <  DATE_TRUNC('month', CURRENT_DATE)
-GROUP BY c.customer_id, c.full_name, c.city
-ORDER BY total_revenue DESC
-LIMIT 5""",
-    "orders": """SELECT
-  c.full_name AS customer,
-  c.city,
-  COUNT(o.order_id) AS order_count,
-  SUM(o.total_amount) AS total_revenue
-FROM customers c
-JOIN orders o ON o.customer_id = c.customer_id
-WHERE o.status = 'completed'
-  AND o.order_date >= DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')
-  AND o.order_date <  DATE_TRUNC('month', CURRENT_DATE)
-GROUP BY c.customer_id, c.full_name, c.city
-ORDER BY order_count DESC
-LIMIT 5""",
-    "visits": """SELECT
-  c.full_name AS customer,
-  c.city,
-  COUNT(v.visit_id) AS repeat_visits
-FROM customers c
-JOIN visits v ON v.customer_id = c.customer_id
-WHERE v.visited_at >= DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')
-  AND v.visited_at <  DATE_TRUNC('month', CURRENT_DATE)
-GROUP BY c.customer_id, c.full_name, c.city
-ORDER BY repeat_visits DESC
-LIMIT 5""",
-    "quarter": """SELECT
-  p.category,
-  COUNT(o.order_id) AS orders,
-  SUM(o.quantity) AS units_sold,
-  SUM(o.total_amount) AS revenue
-FROM orders o
-JOIN products p ON p.product_id = o.product_id
-WHERE o.status = 'completed'
-  AND o.order_date >= DATE_TRUNC('quarter', CURRENT_DATE)
-GROUP BY p.category
-ORDER BY revenue DESC
-LIMIT 200""",
-    "signups": """SELECT
-  TO_CHAR(DATE_TRUNC('month', signup_date), 'Mon YYYY') AS month,
-  COUNT(*) AS new_signups
-FROM customers
-WHERE signup_date >= CURRENT_DATE - INTERVAL '6 months'
-GROUP BY DATE_TRUNC('month', signup_date)
-ORDER BY DATE_TRUNC('month', signup_date) ASC
-LIMIT 200""",
+    "revenue": "SELECT c.full_name AS customer, c.city, COUNT(o.order_id) AS orders, SUM(o.total_amount) AS total_revenue\nFROM customers c JOIN orders o ON o.customer_id = c.customer_id\nWHERE o.status = 'completed'\n  AND o.order_date >= DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')\n  AND o.order_date < DATE_TRUNC('month', CURRENT_DATE)\nGROUP BY c.customer_id, c.full_name, c.city\nORDER BY total_revenue DESC\nLIMIT 5",
+    "orders": "SELECT c.full_name AS customer, c.city, COUNT(o.order_id) AS order_count, SUM(o.total_amount) AS total_revenue\nFROM customers c JOIN orders o ON o.customer_id = c.customer_id\nWHERE o.status = 'completed'\n  AND o.order_date >= DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')\n  AND o.order_date < DATE_TRUNC('month', CURRENT_DATE)\nGROUP BY c.customer_id, c.full_name, c.city\nORDER BY order_count DESC\nLIMIT 5",
+    "visits": "SELECT c.full_name AS customer, c.city, COUNT(v.visit_id) AS repeat_visits\nFROM customers c JOIN visits v ON v.customer_id = c.customer_id\nWHERE v.visited_at >= DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')\n  AND v.visited_at < DATE_TRUNC('month', CURRENT_DATE)\nGROUP BY c.customer_id, c.full_name, c.city\nORDER BY repeat_visits DESC\nLIMIT 5",
+    "quarter": "SELECT p.category, COUNT(o.order_id) AS orders, SUM(o.quantity) AS units_sold, SUM(o.total_amount) AS revenue\nFROM orders o JOIN products p ON p.product_id = o.product_id\nWHERE o.status = 'completed' AND o.order_date >= DATE_TRUNC('quarter', CURRENT_DATE)\nGROUP BY p.category\nORDER BY revenue DESC\nLIMIT 200",
+    "signups": "SELECT TO_CHAR(DATE_TRUNC('month', signup_date), 'Mon YYYY') AS month, COUNT(*) AS new_signups\nFROM customers\nWHERE signup_date >= CURRENT_DATE - INTERVAL '6 months'\nGROUP BY DATE_TRUNC('month', signup_date)\nORDER BY DATE_TRUNC('month', signup_date) ASC\nLIMIT 200",
 }
 
 
-def build_demo_ready_response(
-    question: str,
-    clarification: str | None,
-    tenant: dict[str, Any],
-) -> dict[str, Any]:
-    slug = tenant["slug"]
-    dataset_map = TENANT_DEMO_ROWS.get(slug, TENANT_DEMO_ROWS["archival-ledger"])
+def build_demo_ready_response(question: str, clarification: str | None, tenant: dict[str, Any]) -> dict[str, Any]:
+    slug = normalize_tenant_slug(tenant["slug"])
+    dataset_map = TENANT_DEMO_ROWS.get(slug, TENANT_DEMO_ROWS["ledgerask-demo"])
     combined = f"{question} {clarification or ''}".lower()
-
     if "visit" in combined:
         kind = "visits"
     elif "order count" in combined or "most order" in combined or "frequent" in combined:
@@ -501,7 +422,6 @@ def build_demo_ready_response(
         kind = "quarter"
     else:
         kind = "revenue"
-
     entry = dataset_map[kind]
     return {
         "status": "ready",

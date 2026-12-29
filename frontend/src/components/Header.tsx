@@ -7,11 +7,10 @@ interface HeaderProps {
   theme: BrandTheme;
 }
 
-const NAV_ITEMS: { id: ScreenId; label: string; mobileLabel: string }[] = [
-  { id: 'overview', label: 'Overview', mobileLabel: 'Overview' },
-  { id: 'workspace', label: 'Workspace', mobileLabel: 'Workspace' },
-  { id: 'schema', label: 'Schema', mobileLabel: 'Schema' },
-  { id: 'whitelabel', label: 'White-Label', mobileLabel: 'White-Label' },
+const NAV_ITEMS: { id: ScreenId; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'workspace', label: 'Workspace' },
+  { id: 'schema', label: 'Schema' },
 ];
 
 export function Header({ activeScreen, onNavigate, theme }: HeaderProps) {
@@ -26,11 +25,18 @@ export function Header({ activeScreen, onNavigate, theme }: HeaderProps) {
           onClick={() => onNavigate('overview')}
           className="flex items-center gap-3 text-left focus:outline-none"
         >
-          <img
-            src="/logo.png"
-            alt="LedgerAsk logo"
-            className="h-8 w-8 object-contain shrink-0"
-          />
+          {theme.logoSvg ? (
+            <span
+              className="h-8 w-8 shrink-0 inline-flex items-center justify-center [&>svg]:h-8 [&>svg]:w-8"
+              dangerouslySetInnerHTML={{ __html: theme.logoSvg }}
+            />
+          ) : (
+            <img
+              src={theme.logoUrl || '/logo.png'}
+              alt={`${theme.brandName} logo`}
+              className="h-8 w-8 object-contain shrink-0"
+            />
+          )}
           <span className="font-display text-2xl tracking-tight text-ink leading-none">
             {theme.brandName}
           </span>
@@ -50,19 +56,6 @@ export function Header({ activeScreen, onNavigate, theme }: HeaderProps) {
         </nav>
 
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => onNavigate('whitelabel')}
-            className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-md border ledger-border text-xs font-mono-num text-muted hover:text-ink transition-colors"
-            style={{ backgroundColor: 'var(--brand-surface)' }}
-          >
-            <span
-              className="status-dot"
-              style={{ backgroundColor: 'var(--brand-accent)' }}
-            />
-            <span>{theme.label}</span>
-          </button>
-
           <button
             type="button"
             onClick={() => onNavigate('workspace')}
@@ -87,7 +80,7 @@ export function Header({ activeScreen, onNavigate, theme }: HeaderProps) {
                 color: isActive ? 'var(--brand-accent-ink)' : 'var(--brand-muted)',
               }}
             >
-              {item.mobileLabel}
+              {item.label}
             </button>
           );
         })}

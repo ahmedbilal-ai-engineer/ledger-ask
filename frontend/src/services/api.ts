@@ -1,8 +1,8 @@
 import type {
   AskResponse,
   HealthResponse,
+  PublicTenantRecord,
   SchemaResponse,
-  TenantRecord,
 } from '../types/api';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
@@ -34,8 +34,8 @@ export function fetchHealth(): Promise<HealthResponse> {
   return requestJson<HealthResponse>('/api/health');
 }
 
-export function fetchTenants(): Promise<TenantRecord[]> {
-  return requestJson<TenantRecord[]>('/api/tenants');
+export function fetchTenant(slug: string): Promise<PublicTenantRecord> {
+  return requestJson<PublicTenantRecord>(`/api/tenant?slug=${encodeURIComponent(slug)}`);
 }
 
 export function fetchSchema(): Promise<SchemaResponse> {

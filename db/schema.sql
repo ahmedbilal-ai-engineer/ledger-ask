@@ -12,10 +12,16 @@ CREATE TABLE IF NOT EXISTS tenants (
     tenant_id   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     slug        VARCHAR(50)  NOT NULL UNIQUE,
     name        VARCHAR(100) NOT NULL,
+    tagline     TEXT,
     logo_url    TEXT,
+    logo_svg    TEXT,
     theme_json  JSONB        NOT NULL DEFAULT '{}'::jsonb,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
+
+-- Safe idempotent upgrade for existing databases
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS tagline TEXT;
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS logo_svg TEXT;
 
 -- -----------------------------------------------------------------------------
 -- 2. Shared Multi-Tenant Analytics Tables

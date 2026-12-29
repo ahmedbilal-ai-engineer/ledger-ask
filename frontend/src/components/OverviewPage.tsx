@@ -35,21 +35,10 @@ export function OverviewPage({ theme, onJumpToPrompt }: OverviewPageProps) {
       >
         <div className="micro-label mb-5 flex items-center gap-3">
           <span
-            className="inline-flex items-center justify-center w-7 h-7 rounded border ledger-border font-mono-num text-[11px] font-semibold tracking-tight"
-            style={{
-              backgroundColor: 'var(--brand-surface)',
-              color: 'var(--brand-accent)',
-            }}
-            aria-hidden="true"
-          >
-            <span>L</span>
-            <span style={{ color: 'var(--brand-clarify)' }}>A</span>
-          </span>
-          <span
             className="status-dot"
             style={{ backgroundColor: 'var(--brand-accent)' }}
           />
-          <span>PostgreSQL Analytics &middot; Human-in-the-Loop</span>
+          <span>{theme.tagline}</span>
         </div>
 
         <h1 className="font-display text-5xl sm:text-6xl md:text-7xl leading-[1.03] tracking-tight text-ink mb-6">

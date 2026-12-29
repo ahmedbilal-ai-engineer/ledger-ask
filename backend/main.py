@@ -8,18 +8,19 @@ from collections import deque
 from pathlib import Path
 from typing import Union
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.config import get_settings
-from backend.db import check_database_health, execute_tenant_query, get_tenant_by_slug, list_tenants
+from backend.db import check_database_health, execute_tenant_query, get_tenant_by_slug
 from backend.demo_data import (
     SCHEMA_TABLES,
     build_demo_clarification,
     build_demo_ready_response,
     is_demo_ambiguous,
+    normalize_tenant_slug,
 )
 from backend.llm import (
     DailyLLMCapExceeded,
@@ -32,8 +33,8 @@ from backend.schemas import (
     AskReadyResponse,
     AskRequest,
     ClarificationRequest,
+    PublicTenantResponse,
     SchemaResponse,
-    TenantResponse,
 )
 from backend.sql_guard import SQLGuardError, validate_and_sanitize_sql
 
@@ -133,17 +134,28 @@ def health_check():
     }
 
 
-@app.get("/api/tenants", response_model=list[TenantResponse])
-def get_tenants():
-    return list_tenants()
-
-
-@app.get("/api/tenants/{slug}", response_model=TenantResponse)
-def get_tenant(slug: str):
-    tenant = get_tenant_by_slug(slug)
+@app.get("/api/tenant", response_model=PublicTenantResponse)
+def get_single_tenant(slug: str = Query(default="ledgerask-demo", min_length=1, max_length=60)):
+    """Return ONLY the single requested company's public branding (no tenant enumeration, no UUID)."""
+    canonical = normalize_tenant_slug(slug)
+    try:
+        tenant = get_tenant_by_slug(canonical)
+    except Exception:
+        logger.exception("Failed to fetch tenant branding for slug='%s'", canonical)
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to load workspace branding from the database.",
+        )
     if not tenant:
-        raise HTTPException(status_code=404, detail=f"Tenant '{slug}' not found.")
-    return tenant
+        raise HTTPException(status_code=404, detail="Workspace not found.")
+    return PublicTenantResponse(
+        slug=tenant["slug"],
+        name=tenant["name"],
+        tagline=tenant.get("tagline") or tenant.get("theme_json", {}).get("tagline"),
+        logo_url=tenant.get("logo_url"),
+        logo_svg=tenant.get("logo_svg"),
+        theme_json=tenant.get("theme_json", {}),
+    )
 
 
 @app.get("/api/schema", response_model=SchemaResponse)

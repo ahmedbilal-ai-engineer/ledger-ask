@@ -21,7 +21,7 @@ import psycopg2
 from psycopg2.extras import RealDictCursor
 
 from backend.config import get_settings
-from backend.demo_data import DEFAULT_TENANTS
+from backend.demo_data import DEFAULT_TENANTS_BY_SLUG, normalize_tenant_slug
 from backend.sql_guard import validate_and_sanitize_sql
 
 logger = logging.getLogger("ledgerask.db")
@@ -112,35 +112,25 @@ def check_database_health() -> tuple[bool, int]:
         return False, 0
 
 
-def list_tenants() -> list[dict[str, Any]]:
-    """Return all configured tenants from PostgreSQL, or built-in defaults if DB is unset."""
-    dsn = get_settings().active_readonly_db_url
-    if not dsn:
-        return DEFAULT_TENANTS
-
-    try:
-        conn = _acquire_connection(dsn)
-        with conn:
-            with conn.cursor(cursor_factory=RealDictCursor) as cur:
-                cur.execute(
-                    """
-                    SELECT tenant_id::text AS tenant_id, slug, name, logo_url, theme_json
-                    FROM tenants
-                    ORDER BY created_at ASC, slug ASC
-                    """
-                )
-                rows = [dict(row) for row in cur.fetchall()]
-                return rows or DEFAULT_TENANTS
-    except psycopg2.OperationalError:
-        _reset_warm_connection()
-        raise
-
-
 def get_tenant_by_slug(slug: str) -> Optional[dict[str, Any]]:
-    """Resolve a single tenant by slug."""
+    """Resolve a single tenant by canonical slug or legacy alias. Never lists other tenants."""
+    canonical = normalize_tenant_slug(slug)
     dsn = get_settings().active_readonly_db_url
     if not dsn:
-        return next((t for t in DEFAULT_TENANTS if t["slug"] == slug), None)
+        return DEFAULT_TENANTS_BY_SLUG.get(canonical)
+
+    # Support both canonical slugs and legacy theme slugs if DB hasn't been re-seeded yet
+    candidates = [canonical]
+    raw_clean = (slug or "").strip().lower()
+    if raw_clean and raw_clean not in candidates:
+        candidates.append(raw_clean)
+    legacy_reverse = {
+        "ledgerask-demo": "archival-ledger",
+        "northstar-analytics": "swiss-blueprint",
+        "kestrel-capital": "espresso-brass",
+    }
+    if canonical in legacy_reverse:
+        candidates.append(legacy_reverse[canonical])
 
     try:
         conn = _acquire_connection(dsn)
@@ -148,12 +138,12 @@ def get_tenant_by_slug(slug: str) -> Optional[dict[str, Any]]:
             with conn.cursor(cursor_factory=RealDictCursor) as cur:
                 cur.execute(
                     """
-                    SELECT tenant_id::text AS tenant_id, slug, name, logo_url, theme_json
+                    SELECT tenant_id::text AS tenant_id, slug, name, tagline, logo_url, logo_svg, theme_json
                     FROM tenants
-                    WHERE slug = %s
+                    WHERE slug = ANY(%s)
                     LIMIT 1
                     """,
-                    (slug,),
+                    (candidates,),
                 )
                 row = cur.fetchone()
                 return dict(row) if row else None

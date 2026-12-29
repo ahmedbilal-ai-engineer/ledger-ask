@@ -3,15 +3,15 @@ import { Header } from './components/Header';
 import { OverviewPage } from './components/OverviewPage';
 import { SchemaPage } from './components/SchemaPage';
 import { SqlDrawer } from './components/SqlDrawer';
-import { WhiteLabelPage } from './components/WhiteLabelPage';
 import { WorkspacePage } from './components/WorkspacePage';
 import {
-  BRAND_THEMES,
-  DEFAULT_THEME_SLUG,
+  INITIAL_FALLBACK_THEME,
   applyBrandTheme,
-  resolveInitialThemeSlug,
+  buildThemeFromTenant,
+  resolveCompanySlugFromLocation,
+  type BrandTheme,
 } from './config/brand';
-import { askLedger, fetchSchema } from './services/api';
+import { askLedger, fetchSchema, fetchTenant } from './services/api';
 import type {
   AskClarificationResponse,
   AskReadyResponse,
@@ -72,56 +72,51 @@ const FALLBACK_SCHEMA: TableSchema[] = [
       { name: 'visited_at', type: 'TIMESTAMPTZ', constraint: 'NOT NULL' },
     ],
   },
-  {
-    name: 'tenants',
-    description: 'White-label company configuration, branding, and theme tokens.',
-    rls_enabled: false,
-    columns: [
-      { name: 'tenant_id', type: 'UUID', constraint: 'PK' },
-      { name: 'slug', type: 'VARCHAR(50)', constraint: 'UNIQUE' },
-      { name: 'name', type: 'VARCHAR(100)', constraint: 'NOT NULL' },
-      { name: 'logo_url', type: 'TEXT', constraint: 'NULL' },
-      { name: 'theme_json', type: 'JSONB', constraint: 'NOT NULL' },
-    ],
-  },
 ];
 
-const INITIAL_HISTORY: QueryHistoryEntry[] = [
-  {
-    id: 'seed-1',
-    prompt: 'Who was the best customer last month?',
-    clarification: 'Total Revenue',
-    note: 'Clarified -> Total Revenue',
-    tenantSlug: DEFAULT_THEME_SLUG,
-    timestamp: '2m ago',
-  },
-  {
-    id: 'seed-2',
-    prompt: 'Total revenue this quarter',
-    note: 'Direct query · Category breakdown',
-    tenantSlug: DEFAULT_THEME_SLUG,
-    timestamp: '18m ago',
-  },
-  {
-    id: 'seed-3',
-    prompt: 'How many customers signed up?',
-    note: 'Direct query · Monthly trend',
-    tenantSlug: DEFAULT_THEME_SLUG,
-    timestamp: '1h ago',
-  },
-  {
-    id: 'seed-4',
-    prompt: 'Who was the best customer last month?',
-    clarification: 'Repeat Visits',
-    note: 'Clarified -> Repeat Visits',
-    tenantSlug: DEFAULT_THEME_SLUG,
-    timestamp: 'Yesterday',
-  },
-];
+function createInitialHistory(slug: string): QueryHistoryEntry[] {
+  return [
+    {
+      id: 'seed-1',
+      prompt: 'Who was the best customer last month?',
+      clarification: 'Total Revenue',
+      note: 'Clarified -> Total Revenue',
+      tenantSlug: slug,
+      timestamp: '2m ago',
+    },
+    {
+      id: 'seed-2',
+      prompt: 'Total revenue this quarter',
+      note: 'Direct query · Category breakdown',
+      tenantSlug: slug,
+      timestamp: '18m ago',
+    },
+    {
+      id: 'seed-3',
+      prompt: 'How many customers signed up?',
+      note: 'Direct query · Monthly trend',
+      tenantSlug: slug,
+      timestamp: '1h ago',
+    },
+    {
+      id: 'seed-4',
+      prompt: 'Who was the best customer last month?',
+      clarification: 'Repeat Visits',
+      note: 'Clarified -> Repeat Visits',
+      tenantSlug: slug,
+      timestamp: 'Yesterday',
+    },
+  ];
+}
 
 export default function App() {
+  const [companySlug] = useState<string>(() => resolveCompanySlugFromLocation());
+  const [activeTheme, setActiveTheme] = useState<BrandTheme>(() => ({
+    ...INITIAL_FALLBACK_THEME,
+    slug: resolveCompanySlugFromLocation(),
+  }));
+  const [brandReady, setBrandReady] = useState(false);
   const [activeScreen, setActiveScreen] = useState<ScreenId>('overview');
-  const [themeSlug, setThemeSlug] = useState<string>(() => resolveInitialThemeSlug());
   const [inputValue, setInputValue] = useState('');
   const [loading, setLoading] = useState(false);
   const inFlightRef = useRef(false);
@@ -131,14 +126,30 @@ export default function App() {
   const [result, setResult] = useState<AskReadyResponse | null>(null);
   const [sqlDrawerOpen, setSqlDrawerOpen] = useState(false);
   const [schemaTables, setSchemaTables] = useState<TableSchema[]>(FALLBACK_SCHEMA);
-  const [history, setHistory] = useState<QueryHistoryEntry[]>(INITIAL_HISTORY);
+  const [history, setHistory] = useState<QueryHistoryEntry[]>(() =>
+    createInitialHistory(resolveCompanySlugFromLocation())
+  );
   const [toast, setToast] = useState<string | null>(null);
 
-  const activeTheme = BRAND_THEMES[themeSlug] ?? BRAND_THEMES[DEFAULT_THEME_SLUG];
-
   useEffect(() => {
-    applyBrandTheme(activeTheme);
-  }, [activeTheme]);
+    let active = true;
+    fetchTenant(companySlug)
+      .then((tenant) => {
+        if (!active) return;
+        const resolved = buildThemeFromTenant(tenant);
+        setActiveTheme(resolved);
+        applyBrandTheme(resolved);
+        setBrandReady(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        applyBrandTheme(INITIAL_FALLBACK_THEME);
+        setBrandReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [companySlug]);
 
   useEffect(() => {
     fetchSchema()
@@ -159,19 +170,6 @@ export default function App() {
     }, 2400);
   }
 
-  function handleSelectTheme(slug: string) {
-    if (!BRAND_THEMES[slug]) return;
-    setThemeSlug(slug);
-    const url = new URL(window.location.href);
-    url.searchParams.set('theme', slug);
-    window.history.replaceState({}, '', url.toString());
-    // Clear tenant-specific results when switching tenant so RLS isolation is obvious
-    setResult(null);
-    setClarification(null);
-    setSelectedOption(null);
-    showToast(`Switched tenant to ${BRAND_THEMES[slug].brandName}`);
-  }
-
   function handleNavigate(screen: ScreenId) {
     setActiveScreen(screen);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -183,11 +181,7 @@ export default function App() {
     setInputValue(prompt);
     setLoading(true);
     setError(null);
-    if (clarificationChoice) {
-      setSelectedOption(clarificationChoice);
-    } else {
-      setSelectedOption(null);
-    }
+    setSelectedOption(clarificationChoice ?? null);
 
     try {
       const response = await askLedger({
@@ -248,7 +242,7 @@ export default function App() {
     const link = document.createElement('a');
     link.href = url;
     const safeName = result.title.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-    link.download = `ledgerask_${safeName}.csv`;
+    link.download = `${activeTheme.slug}_${safeName}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -257,7 +251,10 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div
+      className="min-h-screen flex flex-col transition-opacity duration-150"
+      style={{ opacity: brandReady ? 1 : 0 }}
+    >
       <Header
         activeScreen={activeScreen}
         onNavigate={handleNavigate}
@@ -294,13 +291,6 @@ export default function App() {
             tables={schemaTables}
             history={history}
             onReloadHistory={handleReloadHistory}
-          />
-        )}
-
-        {activeScreen === 'whitelabel' && (
-          <WhiteLabelPage
-            activeTheme={activeTheme}
-            onSelectTheme={handleSelectTheme}
           />
         )}
       </main>

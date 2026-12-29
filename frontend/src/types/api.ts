@@ -1,18 +1,22 @@
-export type ScreenId = 'overview' | 'workspace' | 'schema' | 'whitelabel';
+export type ScreenId = 'overview' | 'workspace' | 'schema';
 
 export interface HealthResponse {
   status: string;
   service: string;
   mode: 'live' | 'demo';
-  gemini_configured: boolean;
-  database_configured: boolean;
+  model?: string;
+  gemini_key_configured?: boolean;
+  database_configured?: boolean;
+  database_connected?: boolean;
+  tenant_count?: number;
 }
 
-export interface TenantRecord {
-  tenant_id: string;
+export interface PublicTenantRecord {
   slug: string;
   name: string;
+  tagline: string | null;
   logo_url: string | null;
+  logo_svg: string | null;
   theme_json: Record<string, string>;
 }
 

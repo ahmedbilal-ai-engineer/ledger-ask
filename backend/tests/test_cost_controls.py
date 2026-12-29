@@ -14,7 +14,7 @@ from backend.llm import (
     plan_query_with_gemini,
     reset_daily_llm_counter,
 )
-from backend.main import _RATE_LIMITER, ask_ledger
+from backend.main import _RATE_LIMITER, app, ask_ledger, get_single_tenant
 from backend.schemas import AskRequest, ClarificationRequest
 
 
@@ -132,6 +132,18 @@ class TestCostControls(unittest.TestCase):
                     "Rate limit reached on the demo AI key. Please wait a moment and try again.",
                     ctx.exception.detail,
                 )
+
+    def test_public_tenants_enumeration_endpoint_removed(self):
+        paths = {route.path for route in app.routes}
+        self.assertNotIn("/api/tenants", paths)
+        self.assertNotIn("/api/tenants/{slug}", paths)
+        self.assertIn("/api/tenant", paths)
+
+        kestrel = get_single_tenant(slug="kestrel-capital")
+        self.assertEqual(kestrel.slug, "kestrel-capital")
+        self.assertEqual(kestrel.name, "Kestrel Capital")
+        self.assertIn("<svg", kestrel.logo_svg or "")
+        self.assertFalse(hasattr(kestrel, "tenant_id"))
 
 
 if __name__ == "__main__":
