@@ -12,12 +12,22 @@ load_dotenv("backend/.env")
 
 class Settings(BaseSettings):
     gemini_api_key: Optional[str] = None
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     database_url: Optional[str] = None
     database_readonly_url: Optional[str] = None
     cors_origins: str = "*"
     sql_max_rows: int = 200
     sql_timeout_ms: int = 8000
+
+    # Strict Paid Tier Cost Controls & Abuse Protection
+    daily_llm_cap: int = 200
+    max_question_chars: int = 300
+    min_question_chars: int = 3
+    max_output_tokens: int = 350
+    rate_limit_per_minute: int = 10
+    rate_limit_per_day: int = 60
+    llm_cache_max_size: int = 200
+    llm_cache_ttl_seconds: int = 600
 
     model_config = SettingsConfigDict(
         env_file=(".env", "backend/.env"),

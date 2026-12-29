@@ -1,7 +1,24 @@
-"""Gemini structured-output client for ambiguity detection and PostgreSQL SELECT generation."""
+"""Cost-controlled Gemini structured-output planner with exact-match TTL caching.
 
+Cost Controls:
+- Default model from env (`GEMINI_MODEL=gemini-3.5-flash-lite`); no expensive Pro models.
+- No Google Search or Maps grounding tools enabled.
+- `max_output_tokens=350`, `temperature=0.0`, `thinking_budget=0` (minimal reasoning spend).
+- `attempts=1` (0 retries) so failed calls never loop and burn credits.
+- Compact system prompt (< 250 tokens).
+- Thread-safe exact-match TTL cache (max 200 entries) keyed by
+  `(tenant_slug, normalized_question, normalized_clarification)` -> 0 Gemini calls on repeats.
+"""
+
+import dataclasses
+import datetime
 import json
-from typing import Literal, Optional
+import logging
+import re
+import threading
+import time
+from collections import OrderedDict
+from typing import Callable, Literal, Optional
 
 from google import genai
 from google.genai import types
@@ -10,64 +27,48 @@ from pydantic import BaseModel, Field
 from backend.config import get_settings
 from backend.schemas import ClarificationRequest, LLMOutcome, SQLResult
 
-SYSTEM_PROMPT = """You are LedgerAsk, a strict PostgreSQL analytics query planner with human-in-the-loop ambiguity detection.
+logger = logging.getLogger("ledgerask.llm")
 
-DATABASE SCHEMA (PostgreSQL, Row-Level Security is enforced automatically via app.tenant_id):
-1. customers
-   - customer_id (SERIAL PRIMARY KEY)
-   - tenant_id (UUID NOT NULL)
-   - full_name (VARCHAR(100) NOT NULL)
-   - email (VARCHAR(120) NOT NULL)
-   - signup_date (DATE NOT NULL)
-   - city (VARCHAR(60))
+# Compact schema + 1-line rules (< 250 tokens) to minimize input token cost on every call
+COMPACT_SYSTEM_PROMPT = (
+    "LedgerAsk PostgreSQL planner. RLS enforces tenant_id automatically (never filter tenant_id).\n"
+    "Tables:\n"
+    "customers(customer_id INT PK, tenant_id UUID, full_name VARCHAR, email VARCHAR, signup_date DATE, city VARCHAR)\n"
+    "products(product_id INT PK, tenant_id UUID, name VARCHAR, category VARCHAR, unit_price NUMERIC)\n"
+    "orders(order_id INT PK, tenant_id UUID, customer_id INT FK, product_id INT FK, quantity INT, total_amount NUMERIC, order_date TIMESTAMPTZ, status VARCHAR[completed|refunded|cancelled])\n"
+    "visits(visit_id INT PK, tenant_id UUID, customer_id INT FK, visited_at TIMESTAMPTZ)\n"
+    "Rules:\n"
+    "1. If question has vague/subjective terms (best, top, most active, biggest, popular, performing) without a metric and no clarification is given: return status='needs_clarification' with concise question + 2-4 schema-grounded options.\n"
+    "2. Otherwise return status='ready' with a single read-only PostgreSQL SELECT (LIMIT<=200, filter orders.status='completed' for revenue/sales), chart_type(kpi|bar|line|table), concise title, 1-line explanation."
+)
 
-2. products
-   - product_id (SERIAL PRIMARY KEY)
-   - tenant_id (UUID NOT NULL)
-   - name (VARCHAR(100) NOT NULL)
-   - category (VARCHAR(60) NOT NULL)
-   - unit_price (NUMERIC(10,2) NOT NULL)
 
-3. orders
-   - order_id (SERIAL PRIMARY KEY)
-   - tenant_id (UUID NOT NULL)
-   - customer_id (INT FK -> customers.customer_id)
-   - product_id (INT FK -> products.product_id)
-   - quantity (INT NOT NULL)
-   - total_amount (NUMERIC(10,2) NOT NULL)
-   - order_date (TIMESTAMPTZ NOT NULL)
-   - status (VARCHAR(20) NOT NULL; allowed values: 'completed', 'refunded', 'cancelled')
+class DailyLLMCapExceeded(RuntimeError):
+    """Raised when the global DAILY_LLM_CAP is reached."""
 
-4. visits
-   - visit_id (SERIAL PRIMARY KEY)
-   - tenant_id (UUID NOT NULL)
-   - customer_id (INT FK -> customers.customer_id)
-   - visited_at (TIMESTAMPTZ NOT NULL)
 
-CRITICAL RULES:
-1. AMBIGUITY DETECTION (DO NOT GUESS):
-   - If the user's question uses subjective or vague terms such as "best", "top", "most active", "biggest", "popular", "performing", "valuable", or "loyal" WITHOUT specifying a concrete metric (e.g., revenue, order count, visits, units sold) AND no clarification has been provided yet:
-     You MUST return status = "needs_clarification" with:
-     - question: a brief, direct clarifying question (max 15 words)
-     - options: 2 to 4 concise, schema-grounded metric options (e.g., ["Total Revenue", "Order Count", "Repeat Visits"])
-   - If a clarification IS provided by the user, NEVER ask for clarification again. Generate the SQL query immediately.
+class GeminiRateLimitError(RuntimeError):
+    """Raised when the Gemini API returns HTTP 429 or quota exhaustion."""
 
-2. SQL GENERATION (WHEN UNAMBIGUOUS OR CLARIFIED):
-   - Return status = "ready" with:
-     - sql_query: a single, valid, read-only PostgreSQL SELECT statement (no INSERT/UPDATE/DELETE/DDL/semicolons).
-     - chart_type: choose "kpi" for a single aggregate number, "bar" for ranked/categorical comparisons, "line" for time series, or "table" for multi-column detail listings.
-     - title: concise editorial title (e.g. "Top Customers by Total Revenue").
-     - explanation: 1 concise sentence explaining the filter, date window, and metric.
-   - For revenue or purchase metrics, filter `orders.status = 'completed'` unless the user asks about refunded or cancelled orders.
-   - Do NOT add manual `tenant_id = ...` filters; PostgreSQL Row-Level Security isolates the tenant automatically.
-   - Use standard PostgreSQL date functions like `DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')`.
-   - Include a reasonable `LIMIT` (<= 200).
-"""
+
+def _is_rate_limit_error(exc: Exception) -> bool:
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if code == 429:
+        return True
+    msg = str(exc).lower()
+    return any(tok in msg for tok in ("429", "resource_exhausted", "quota", "rate limit", "too many requests"))
+
+
+@dataclasses.dataclass
+class LLMUsageMeta:
+    model: str
+    prompt_tokens: int = 0
+    candidates_tokens: int = 0
+    total_tokens: int = 0
+    cache_hit: bool = False
 
 
 class _GeminiWireSchema(BaseModel):
-    """Unified structured-output wire schema validated into SQLResult or ClarificationRequest."""
-
     status: Literal["ready", "needs_clarification"]
     sql_query: Optional[str] = Field(default=None)
     chart_type: Optional[Literal["kpi", "bar", "line", "table"]] = Field(default=None)
@@ -77,11 +78,102 @@ class _GeminiWireSchema(BaseModel):
     options: Optional[list[str]] = Field(default=None)
 
 
+class _ExactMatchTTLCache:
+    """Bounded LRU+TTL in-memory cache for (tenant_slug, normalized_question, normalized_clarification)."""
+
+    def __init__(self, max_size: int = 200, ttl_seconds: int = 600):
+        self.max_size = max_size
+        self.ttl_seconds = ttl_seconds
+        self._lock = threading.Lock()
+        self._store: OrderedDict[tuple[str, str, str], tuple[float, LLMOutcome, LLMUsageMeta]] = OrderedDict()
+
+    def get(self, key: tuple[str, str, str]) -> Optional[tuple[LLMOutcome, LLMUsageMeta]]:
+        now = time.monotonic()
+        with self._lock:
+            entry = self._store.get(key)
+            if entry is None:
+                return None
+            expires_at, outcome, orig_meta = entry
+            if now >= expires_at:
+                self._store.pop(key, None)
+                return None
+            self._store.move_to_end(key)
+            cached_meta = LLMUsageMeta(
+                model=orig_meta.model,
+                prompt_tokens=0,
+                candidates_tokens=0,
+                total_tokens=orig_meta.total_tokens,
+                cache_hit=True,
+            )
+            return outcome, cached_meta
+
+    def set(self, key: tuple[str, str, str], outcome: LLMOutcome, meta: LLMUsageMeta) -> None:
+        expires_at = time.monotonic() + self.ttl_seconds
+        with self._lock:
+            self._store[key] = (expires_at, outcome, meta)
+            self._store.move_to_end(key)
+            while len(self._store) > self.max_size:
+                self._store.popitem(last=False)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._store.clear()
+
+
+_PLAN_CACHE = _ExactMatchTTLCache(max_size=200, ttl_seconds=600)
+
+_DAILY_LOCK = threading.Lock()
+_DAILY_STATE: dict[str, int | str] = {"date": "", "count": 0}
+
+
+def normalize_cache_text(text: Optional[str]) -> str:
+    if not text:
+        return ""
+    return re.sub(r"\s+", " ", text.strip().lower())
+
+
+def make_cache_key(
+    tenant_slug: str,
+    question: str,
+    clarification: Optional[str] = None,
+) -> tuple[str, str, str]:
+    return (
+        tenant_slug.strip().lower(),
+        normalize_cache_text(question),
+        normalize_cache_text(clarification),
+    )
+
+
+def clear_llm_cache() -> None:
+    _PLAN_CACHE.clear()
+
+
+def reset_daily_llm_counter() -> None:
+    with _DAILY_LOCK:
+        _DAILY_STATE["date"] = ""
+        _DAILY_STATE["count"] = 0
+
+
+def _consume_daily_llm_quota(cap: int) -> int:
+    today = datetime.date.today().isoformat()
+    with _DAILY_LOCK:
+        if _DAILY_STATE["date"] != today:
+            _DAILY_STATE["date"] = today
+            _DAILY_STATE["count"] = 0
+        current = int(_DAILY_STATE["count"])
+        if current >= cap:
+            raise DailyLLMCapExceeded(
+                "Demo daily AI limit reached. Please try again tomorrow."
+            )
+        _DAILY_STATE["count"] = current + 1
+        return current + 1
+
+
 def _to_strict_outcome(wire: _GeminiWireSchema) -> LLMOutcome:
     if wire.status == "needs_clarification":
         return ClarificationRequest(
             status="needs_clarification",
-            question=wire.question or "Which metric should we use to evaluate this question?",
+            question=wire.question or "Which metric should we use?",
             options=wire.options or ["Total Revenue", "Order Count", "Repeat Visits"],
         )
 
@@ -94,41 +186,116 @@ def _to_strict_outcome(wire: _GeminiWireSchema) -> LLMOutcome:
     )
 
 
-def plan_query_with_gemini(
+def _call_gemini_api(
     question: str,
-    clarification: Optional[str] = None,
-) -> LLMOutcome:
-    """Call Gemini with structured outputs and return either SQLResult or ClarificationRequest."""
-    settings = get_settings()
-    if not settings.gemini_api_key:
-        raise RuntimeError("GEMINI_API_KEY is not configured.")
-
-    client = genai.Client(api_key=settings.gemini_api_key)
-
-    if clarification:
-        user_prompt = (
-            f"Original question: {question}\n"
-            f"User clarification (chosen metric/interpretation): {clarification}\n"
-            "Now return status='ready' with the exact read-only PostgreSQL SELECT query."
-        )
-    else:
-        user_prompt = f"User question: {question}"
-
-    response = client.models.generate_content(
-        model=settings.gemini_model,
-        contents=user_prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            temperature=0.0,
-            response_mime_type="application/json",
-            response_schema=_GeminiWireSchema,
-        ),
+    clarification: Optional[str],
+    model: str,
+    api_key: str,
+    max_output_tokens: int,
+) -> tuple[LLMOutcome, LLMUsageMeta]:
+    """Execute a single non-retried, token-capped Gemini API call."""
+    http_options = types.HttpOptions(
+        retry_options=types.HttpRetryOptions(attempts=1),  # 0 retries
     )
+    client = genai.Client(api_key=api_key, http_options=http_options)
+
+    user_prompt = (
+        f"Question: {question}\nClarification: {clarification}\nReturn status='ready' SQL."
+        if clarification
+        else f"Question: {question}"
+    )
+
+    config_kwargs: dict = {
+        "system_instruction": COMPACT_SYSTEM_PROMPT,
+        "temperature": 0.0,
+        "max_output_tokens": max_output_tokens,
+        "response_mime_type": "application/json",
+        "response_schema": _GeminiWireSchema,
+    }
+    if hasattr(types, "ThinkingConfig"):
+        config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+
+    try:
+        response = client.models.generate_content(
+            model=model,
+            contents=user_prompt,
+            config=types.GenerateContentConfig(**config_kwargs),
+        )
+    except Exception as exc:
+        if _is_rate_limit_error(exc):
+            raise GeminiRateLimitError(
+                "Rate limit reached on the demo AI key. Please wait a moment and try again."
+            ) from exc
+        raise
 
     raw_text = (response.text or "").strip()
     if not raw_text:
         raise RuntimeError("Gemini returned an empty response.")
 
-    parsed_dict = json.loads(raw_text)
-    wire = _GeminiWireSchema.model_validate(parsed_dict)
-    return _to_strict_outcome(wire)
+    wire = _GeminiWireSchema.model_validate(json.loads(raw_text))
+    outcome = _to_strict_outcome(wire)
+
+    usage = getattr(response, "usage_metadata", None)
+    prompt_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
+    candidates_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
+    total_tokens = int(getattr(usage, "total_token_count", 0) or (prompt_tokens + candidates_tokens))
+
+    meta = LLMUsageMeta(
+        model=model,
+        prompt_tokens=prompt_tokens,
+        candidates_tokens=candidates_tokens,
+        total_tokens=total_tokens,
+        cache_hit=False,
+    )
+    return outcome, meta
+
+
+def plan_query_with_gemini(
+    question: str,
+    tenant_slug: str = "archival-ledger",
+    clarification: Optional[str] = None,
+    _caller: Optional[Callable[..., tuple[LLMOutcome, LLMUsageMeta]]] = None,
+) -> tuple[LLMOutcome, LLMUsageMeta]:
+    """
+    Plan a SQL query or clarification using exact-match TTL cache first,
+    then a strictly capped, zero-retry Gemini call guarded by DAILY_LLM_CAP.
+    """
+    settings = get_settings()
+    cache_key = make_cache_key(tenant_slug, question, clarification)
+
+    cached = _PLAN_CACHE.get(cache_key)
+    if cached is not None:
+        outcome, meta = cached
+        logger.info(
+            "llm_plan tenant=%s model=%s cache_hit=true prompt_tokens=0 candidates_tokens=0 total_tokens=%d",
+            tenant_slug,
+            meta.model,
+            meta.total_tokens,
+        )
+        return outcome, meta
+
+    if not settings.gemini_api_key and _caller is None:
+        raise RuntimeError("GEMINI_API_KEY is not configured.")
+
+    _consume_daily_llm_quota(settings.daily_llm_cap)
+
+    call_fn = _caller or _call_gemini_api
+    outcome, meta = call_fn(
+        question=question,
+        clarification=clarification,
+        model=settings.gemini_model,
+        api_key=settings.gemini_api_key or "",
+        max_output_tokens=settings.max_output_tokens,
+    )
+
+    _PLAN_CACHE.set(cache_key, outcome, meta)
+
+    logger.info(
+        "llm_plan tenant=%s model=%s cache_hit=false prompt_tokens=%d candidates_tokens=%d total_tokens=%d",
+        tenant_slug,
+        meta.model,
+        meta.prompt_tokens,
+        meta.candidates_tokens,
+        meta.total_tokens,
+    )
+    return outcome, meta

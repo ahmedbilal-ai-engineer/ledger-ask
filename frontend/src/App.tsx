@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Header } from './components/Header';
 import { OverviewPage } from './components/OverviewPage';
 import { SchemaPage } from './components/SchemaPage';
@@ -124,6 +124,7 @@ export default function App() {
   const [themeSlug, setThemeSlug] = useState<string>(() => resolveInitialThemeSlug());
   const [inputValue, setInputValue] = useState('');
   const [loading, setLoading] = useState(false);
+  const inFlightRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [clarification, setClarification] = useState<AskClarificationResponse | null>(null);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
@@ -177,6 +178,8 @@ export default function App() {
   }
 
   async function runPrompt(prompt: string, clarificationChoice?: string) {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setInputValue(prompt);
     setLoading(true);
     setError(null);
@@ -217,6 +220,7 @@ export default function App() {
       const message = err instanceof Error ? err.message : 'Unable to execute query.';
       setError(message);
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
   }

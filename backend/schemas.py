@@ -48,33 +48,10 @@ LLMOutcome = Union[SQLResult, ClarificationRequest]
 
 
 class AskRequest(BaseModel):
-    question: str = Field(..., min_length=2, max_length=500)
+    # Length is validated explicitly in /api/ask so out-of-bounds prompts return HTTP 400.
+    question: str
     tenant_slug: str = Field(default="archival-ledger", min_length=1, max_length=60)
     clarification: Optional[str] = Field(default=None, max_length=200)
-
-
-class TenantTheme(BaseModel):
-    id: str
-    label: str
-    brandName: str
-    domain: str
-    canvas: str
-    surface: str
-    border: str
-    ink: str
-    muted: str
-    accent: str
-    accentSoft: str
-    clarify: str
-    clarifySoft: str
-    sqlBg: str
-    sqlInk: str
-    sqlMuted: str
-    sqlKw: str
-    sqlStr: str
-    fontDisplay: str
-    fontBody: str
-    fontMono: str
 
 
 class TenantResponse(BaseModel):
@@ -111,6 +88,11 @@ class AskClarificationResponse(BaseModel):
     original_question: str
     tenant_slug: str
     mode: Literal["live", "demo"] = "live"
+    model: str = "gemini-3.5-flash-lite"
+    prompt_tokens: int = 0
+    candidates_tokens: int = 0
+    total_tokens: int = 0
+    cache_hit: bool = False
 
 
 class AskReadyResponse(BaseModel):
@@ -127,3 +109,8 @@ class AskReadyResponse(BaseModel):
     tenant_slug: str
     tenant_name: str
     mode: Literal["live", "demo"] = "live"
+    model: str = "gemini-3.5-flash-lite"
+    prompt_tokens: int = 0
+    candidates_tokens: int = 0
+    total_tokens: int = 0
+    cache_hit: bool = False

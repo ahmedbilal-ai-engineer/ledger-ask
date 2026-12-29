@@ -42,6 +42,11 @@ export interface AskClarificationResponse {
   original_question: string;
   tenant_slug: string;
   mode: 'live' | 'demo';
+  model?: string;
+  prompt_tokens?: number;
+  candidates_tokens?: number;
+  total_tokens?: number;
+  cache_hit?: boolean;
 }
 
 export interface AskReadyResponse {
@@ -58,6 +63,11 @@ export interface AskReadyResponse {
   tenant_slug: string;
   tenant_name: string;
   mode: 'live' | 'demo';
+  model?: string;
+  prompt_tokens?: number;
+  candidates_tokens?: number;
+  total_tokens?: number;
+  cache_hit?: boolean;
 }
 
 export type AskResponse = AskClarificationResponse | AskReadyResponse;

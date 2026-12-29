@@ -112,33 +112,42 @@ export function SqlDrawer({ open, result, onClose }: SqlDrawerProps) {
             </div>
 
             <div
-              className="px-6 py-4 border-t flex items-center justify-between"
+              className="px-6 py-4 border-t space-y-2.5"
               style={{ borderColor: 'rgba(255, 255, 255, 0.1)' }}
             >
-              <span
-                className="font-mono-num text-xs"
-                style={{ color: 'var(--brand-sql-kw)' }}
+              <div
+                className="font-mono-num text-[11px] truncate"
+                style={{ color: 'var(--brand-sql-muted)' }}
               >
-                {copied ? 'Copied to clipboard' : `Role: ledgerask_readonly`}
-              </span>
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="px-4 py-2 rounded-md border text-xs font-mono-num inline-flex items-center gap-2 hover:bg-white/10 transition-colors"
-                style={{ borderColor: 'rgba(255, 255, 255, 0.2)' }}
-              >
-                {copied ? (
-                  <>
-                    <Check size={13} strokeWidth={1.5} />
-                    <span>Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy size={13} strokeWidth={1.5} />
-                    <span>Copy SQL</span>
-                  </>
-                )}
-              </button>
+                Model: {result.model ?? 'gemini-3.5-flash-lite'} &middot; Tokens:{' '}
+                {result.total_tokens ?? 0} &middot; Cached: {result.cache_hit ? 'Yes' : 'No'}
+              </div>
+              <div className="flex items-center justify-between">
+                <span
+                  className="font-mono-num text-xs"
+                  style={{ color: 'var(--brand-sql-kw)' }}
+                >
+                  {copied ? 'Copied to clipboard' : `Role: ledgerask_readonly`}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="px-4 py-2 rounded-md border text-xs font-mono-num inline-flex items-center gap-2 hover:bg-white/10 transition-colors"
+                  style={{ borderColor: 'rgba(255, 255, 255, 0.2)' }}
+                >
+                  {copied ? (
+                    <>
+                      <Check size={13} strokeWidth={1.5} />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={13} strokeWidth={1.5} />
+                      <span>Copy SQL</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </motion.aside>
         </>

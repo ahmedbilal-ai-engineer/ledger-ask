@@ -1,9 +1,14 @@
-"""LedgerAsk FastAPI application."""
+"""LedgerAsk FastAPI application with Free-Tier Gemini guardrails, caching, and rate limiting."""
 
+import datetime
+import logging
+import threading
+import time
+from collections import deque
 from pathlib import Path
 from typing import Union
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,7 +21,12 @@ from backend.demo_data import (
     build_demo_ready_response,
     is_demo_ambiguous,
 )
-from backend.llm import plan_query_with_gemini
+from backend.llm import (
+    DailyLLMCapExceeded,
+    GeminiRateLimitError,
+    make_cache_key,
+    plan_query_with_gemini,
+)
 from backend.schemas import (
     AskClarificationResponse,
     AskReadyResponse,
@@ -27,12 +37,13 @@ from backend.schemas import (
 )
 from backend.sql_guard import SQLGuardError, validate_and_sanitize_sql
 
+logger = logging.getLogger("ledgerask.api")
 settings = get_settings()
 
 app = FastAPI(
     title="LedgerAsk API",
-    version="1.0.0",
-    description="Multi-tenant, white-label AI-to-SQL analytics backend with ambiguity detection and PostgreSQL RLS.",
+    version="1.1.0",
+    description="Multi-tenant, white-label AI-to-SQL analytics backend with ambiguity detection, Free-Tier guardrails, and PostgreSQL RLS.",
 )
 
 app.add_middleware(
@@ -44,15 +55,76 @@ app.add_middleware(
 )
 
 
+class _PerIPRateLimiter:
+    """Thread-safe in-memory per-IP rate limiter (per-minute and per-day caps)."""
+
+    def __init__(self, per_minute: int = 10, per_day: int = 60):
+        self.per_minute = per_minute
+        self.per_day = per_day
+        self._lock = threading.Lock()
+        self._minute_hits: dict[str, deque[float]] = {}
+        self._daily_hits: dict[str, tuple[str, int]] = {}
+
+    def check(self, client_ip: str) -> None:
+        now = time.monotonic()
+        today = datetime.date.today().isoformat()
+        with self._lock:
+            dq = self._minute_hits.setdefault(client_ip, deque())
+            cutoff = now - 60.0
+            while dq and dq[0] < cutoff:
+                dq.popleft()
+            if len(dq) >= self.per_minute:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many requests. Please wait a minute before asking again.",
+                )
+
+            day_str, day_count = self._daily_hits.get(client_ip, (today, 0))
+            if day_str != today:
+                day_str, day_count = today, 0
+            if day_count >= self.per_day:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Daily request limit reached for this IP. Please try again tomorrow.",
+                )
+
+            dq.append(now)
+            self._daily_hits[client_ip] = (day_str, day_count + 1)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._minute_hits.clear()
+            self._daily_hits.clear()
+
+
+_RATE_LIMITER = _PerIPRateLimiter(
+    per_minute=settings.rate_limit_per_minute,
+    per_day=settings.rate_limit_per_day,
+)
+
+# Lightweight demo-mode cache key tracker so repeated demo prompts also report cache_hit=True
+_DEMO_SEEN_KEYS: set[tuple[str, str, str]] = set()
+_DEMO_LOCK = threading.Lock()
+
+
+def _extract_client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
 @app.get("/api/health")
 def health_check():
-    live_ready = bool(settings.gemini_api_key and settings.active_readonly_db_url)
+    cfg = get_settings()
+    live_ready = bool(cfg.gemini_api_key and cfg.active_readonly_db_url)
     return {
         "status": "ok",
         "service": "ledgerask-api",
         "mode": "live" if live_ready else "demo",
-        "gemini_configured": bool(settings.gemini_api_key),
-        "database_configured": bool(settings.active_readonly_db_url),
+        "model": cfg.gemini_model,
+        "gemini_configured": bool(cfg.gemini_api_key),
+        "database_configured": bool(cfg.active_readonly_db_url),
     }
 
 
@@ -75,40 +147,100 @@ def get_schema():
 
 
 @app.post("/api/ask", response_model=Union[AskClarificationResponse, AskReadyResponse])
-def ask_ledger(payload: AskRequest):
+def ask_ledger(payload: AskRequest, request: Request):
+    cfg = get_settings()
+
+    # 1. Strict prompt length guardrail (HTTP 400)
+    question = (payload.question or "").strip()
+    if len(question) < cfg.min_question_chars:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Question must be at least {cfg.min_question_chars} characters long.",
+        )
+    if len(question) > cfg.max_question_chars:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Question exceeds the {cfg.max_question_chars}-character limit.",
+        )
+
+    # 2. Per-IP rate limiting (HTTP 429)
+    client_ip = _extract_client_ip(request)
+    _RATE_LIMITER.check(client_ip)
+
+    # 3. Resolve tenant
     tenant = get_tenant_by_slug(payload.tenant_slug)
     if not tenant:
         raise HTTPException(status_code=404, detail=f"Tenant '{payload.tenant_slug}' not found.")
 
-    live_ready = bool(settings.gemini_api_key and settings.active_readonly_db_url)
+    live_ready = bool(cfg.gemini_api_key and cfg.active_readonly_db_url)
 
-    # Graceful demo fallback when GEMINI_API_KEY or DATABASE_URL is not yet configured
+    # Graceful demo mode when env vars are unset
     if not live_ready:
-        if is_demo_ambiguous(payload.question, payload.clarification):
-            return AskClarificationResponse(
-                **build_demo_clarification(payload.question, tenant["slug"])
-            )
-        demo_res = build_demo_ready_response(payload.question, payload.clarification, tenant)
-        # Validate even demo SQL through sql_guard for consistency
-        demo_res["sql_query"] = validate_and_sanitize_sql(demo_res["sql_query"])
-        return AskReadyResponse(**demo_res)
+        key = make_cache_key(tenant["slug"], question, payload.clarification)
+        with _DEMO_LOCK:
+            cache_hit = key in _DEMO_SEEN_KEYS
+            _DEMO_SEEN_KEYS.add(key)
 
+        if is_demo_ambiguous(question, payload.clarification):
+            return AskClarificationResponse(
+                **build_demo_clarification(question, tenant["slug"]),
+                model=cfg.gemini_model,
+                prompt_tokens=0,
+                candidates_tokens=0,
+                total_tokens=0,
+                cache_hit=cache_hit,
+            )
+
+        demo_res = build_demo_ready_response(question, payload.clarification, tenant)
+        demo_res["sql_query"] = validate_and_sanitize_sql(demo_res["sql_query"])
+        return AskReadyResponse(
+            **demo_res,
+            model=cfg.gemini_model,
+            prompt_tokens=0,
+            candidates_tokens=0,
+            total_tokens=0,
+            cache_hit=cache_hit,
+        )
+
+    # 4. Live Gemini planning (exact-match TTL cache -> capped 0-retry Gemini call)
     try:
-        outcome = plan_query_with_gemini(
-            question=payload.question,
+        outcome, usage_meta = plan_query_with_gemini(
+            question=question,
+            tenant_slug=tenant["slug"],
             clarification=payload.clarification,
         )
+    except GeminiRateLimitError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail="Rate limit reached on the demo AI key. Please wait a moment and try again.",
+        ) from exc
+    except DailyLLMCapExceeded as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"LLM planning failed: {exc}") from exc
+
+    logger.info(
+        "ask_ledger tenant=%s status=%s model=%s cache_hit=%s total_tokens=%d",
+        tenant["slug"],
+        outcome.status,
+        usage_meta.model,
+        usage_meta.cache_hit,
+        usage_meta.total_tokens,
+    )
 
     if isinstance(outcome, ClarificationRequest):
         return AskClarificationResponse(
             status="needs_clarification",
             question=outcome.question,
             options=outcome.options,
-            original_question=payload.question,
+            original_question=question,
             tenant_slug=tenant["slug"],
             mode="live",
+            model=usage_meta.model,
+            prompt_tokens=usage_meta.prompt_tokens,
+            candidates_tokens=usage_meta.candidates_tokens,
+            total_tokens=usage_meta.total_tokens,
+            cache_hit=usage_meta.cache_hit,
         )
 
     try:
@@ -135,6 +267,11 @@ def ask_ledger(payload: AskRequest):
         tenant_slug=tenant["slug"],
         tenant_name=tenant["name"],
         mode="live",
+        model=usage_meta.model,
+        prompt_tokens=usage_meta.prompt_tokens,
+        candidates_tokens=usage_meta.candidates_tokens,
+        total_tokens=usage_meta.total_tokens,
+        cache_hit=usage_meta.cache_hit,
     )
 
 
