@@ -69,13 +69,15 @@ class LLMUsageMeta:
 
 
 class _GeminiWireSchema(BaseModel):
-    status: Literal["ready", "needs_clarification"]
-    sql_query: Optional[str] = Field(default=None)
-    chart_type: Optional[Literal["kpi", "bar", "line", "table"]] = Field(default=None)
-    title: Optional[str] = Field(default=None)
-    explanation: Optional[str] = Field(default=None)
-    question: Optional[str] = Field(default=None)
-    options: Optional[list[str]] = Field(default=None)
+    """Flat Gemini-compatible structured-output schema (no anyOf/null unions), strictly validated into SQLResult or ClarificationRequest."""
+
+    status: str = Field(description="'ready' or 'needs_clarification'")
+    sql_query: str = Field(default="", description="Read-only PostgreSQL SELECT query when status='ready'.")
+    chart_type: str = Field(default="table", description="One of: kpi, bar, line, table.")
+    title: str = Field(default="", description="Concise editorial title.")
+    explanation: str = Field(default="", description="1-line explanation of filter and metric.")
+    question: str = Field(default="", description="Clarifying question when status='needs_clarification'.")
+    options: list[str] = Field(default_factory=list, description="2 to 4 metric options when status='needs_clarification'.")
 
 
 class _ExactMatchTTLCache:
@@ -170,19 +172,27 @@ def _consume_daily_llm_quota(cap: int) -> int:
 
 
 def _to_strict_outcome(wire: _GeminiWireSchema) -> LLMOutcome:
-    if wire.status == "needs_clarification":
+    normalized_status = (wire.status or "").strip().lower()
+    if normalized_status == "needs_clarification":
+        opts = [o.strip() for o in (wire.options or []) if o and o.strip()][:4]
+        if len(opts) < 2:
+            opts = ["Total Revenue", "Order Count", "Repeat Visits"]
         return ClarificationRequest(
             status="needs_clarification",
-            question=wire.question or "Which metric should we use?",
-            options=wire.options or ["Total Revenue", "Order Count", "Repeat Visits"],
+            question=wire.question.strip() or "Which metric should we use?",
+            options=opts,
         )
+
+    chart = (wire.chart_type or "table").strip().lower()
+    if chart not in {"kpi", "bar", "line", "table"}:
+        chart = "table"
 
     return SQLResult(
         status="ready",
-        sql_query=wire.sql_query or "",
-        chart_type=wire.chart_type or "table",
-        title=wire.title or "Query Results",
-        explanation=wire.explanation or "Read-only PostgreSQL query executed under tenant RLS.",
+        sql_query=wire.sql_query.strip(),
+        chart_type=chart,  # type: ignore[arg-type]
+        title=wire.title.strip() or "Query Results",
+        explanation=wire.explanation.strip() or "Read-only PostgreSQL query executed under tenant RLS.",
     )
 
 
@@ -253,10 +263,11 @@ def _call_gemini_api(
     """Execute a single non-retried, token-capped Gemini API call with automatic Flash-Lite 404 recovery."""
     global _RESOLVED_WORKING_MODEL
 
+    clean_api_key = api_key.strip().strip('"').strip("'")
     http_options = types.HttpOptions(
         retry_options=types.HttpRetryOptions(attempts=1),  # 0 transport retries
     )
-    client = genai.Client(api_key=api_key, http_options=http_options)
+    client = genai.Client(api_key=clean_api_key, http_options=http_options)
 
     user_prompt = (
         f"Question: {question}\nClarification: {clarification}\nReturn status='ready' SQL."

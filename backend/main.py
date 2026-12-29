@@ -244,7 +244,9 @@ def ask_ledger(payload: AskRequest, request: Request):
         logger.exception("Gemini planning failed for tenant=%s", tenant["slug"])
         reason = type(exc).__name__
         code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-        suffix = f" ({reason}, HTTP {code})" if code else f" ({reason})"
+        api_msg = getattr(exc, "message", None) or ""
+        safe_msg = api_msg.split("\n")[0][:120] if isinstance(api_msg, str) and "AIza" not in api_msg else ""
+        suffix = f" ({reason}, HTTP {code}: {safe_msg})" if (code and safe_msg) else (f" ({reason}, HTTP {code})" if code else f" ({reason})")
         raise HTTPException(
             status_code=502,
             detail=f"AI query planning failed{suffix}. Please check GEMINI_API_KEY and GEMINI_MODEL.",
