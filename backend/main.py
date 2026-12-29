@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.config import get_settings
-from backend.db import execute_tenant_query, get_tenant_by_slug, list_tenants
+from backend.db import check_database_health, execute_tenant_query, get_tenant_by_slug, list_tenants
 from backend.demo_data import (
     SCHEMA_TABLES,
     build_demo_clarification,
@@ -117,14 +117,19 @@ def _extract_client_ip(request: Request) -> str:
 @app.get("/api/health")
 def health_check():
     cfg = get_settings()
-    live_ready = bool(cfg.gemini_api_key and cfg.active_readonly_db_url)
+    gemini_key_configured = bool(cfg.gemini_api_key)
+    database_configured = bool(cfg.active_readonly_db_url)
+    database_connected, tenant_count = check_database_health() if database_configured else (False, 0)
+    live_ready = gemini_key_configured and database_configured
     return {
         "status": "ok",
         "service": "ledgerask-api",
         "mode": "live" if live_ready else "demo",
         "model": cfg.gemini_model,
-        "gemini_configured": bool(cfg.gemini_api_key),
-        "database_configured": bool(cfg.active_readonly_db_url),
+        "gemini_key_configured": gemini_key_configured,
+        "database_configured": database_configured,
+        "database_connected": database_connected,
+        "tenant_count": tenant_count if database_connected else 0,
     }
 
 
@@ -168,7 +173,14 @@ def ask_ledger(payload: AskRequest, request: Request):
     _RATE_LIMITER.check(client_ip)
 
     # 3. Resolve tenant
-    tenant = get_tenant_by_slug(payload.tenant_slug)
+    try:
+        tenant = get_tenant_by_slug(payload.tenant_slug)
+    except Exception:
+        logger.exception("Failed to resolve tenant '%s' from PostgreSQL", payload.tenant_slug)
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to connect to the analytics database. Please verify DATABASE_URL and try again.",
+        )
     if not tenant:
         raise HTTPException(status_code=404, detail=f"Tenant '{payload.tenant_slug}' not found.")
 
@@ -216,8 +228,12 @@ def ask_ledger(payload: AskRequest, request: Request):
         ) from exc
     except DailyLLMCapExceeded as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"LLM planning failed: {exc}") from exc
+    except Exception:
+        logger.exception("Gemini planning failed for tenant=%s", tenant["slug"])
+        raise HTTPException(
+            status_code=502,
+            detail="AI query planning failed. Please check GEMINI_API_KEY and try again.",
+        )
 
     logger.info(
         "ask_ledger tenant=%s status=%s model=%s cache_hit=%s total_tokens=%d",
@@ -250,8 +266,12 @@ def ask_ledger(payload: AskRequest, request: Request):
         )
     except SQLGuardError as exc:
         raise HTTPException(status_code=400, detail=f"Blocked by SQL guardrail: {exc}") from exc
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Database execution failed: {exc}") from exc
+    except Exception:
+        logger.exception("Database query execution failed for tenant=%s", tenant["slug"])
+        raise HTTPException(
+            status_code=500,
+            detail="Database query execution failed. Please verify the read-only role permissions and try again.",
+        )
 
     return AskReadyResponse(
         status="ready",
