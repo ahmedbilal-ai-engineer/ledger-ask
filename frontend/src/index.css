@@ -67,11 +67,12 @@ body {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--brand-muted);
+  transition: color 200ms ease;
 }
 
 .nav-tab {
   position: relative;
-  padding: 6px 2px;
+  padding: 6px 10px;
   font-size: 14px;
   color: var(--brand-muted);
   transition: color 200ms ease;
@@ -88,22 +89,11 @@ body {
   font-weight: 500;
 }
 
-.nav-tab.active::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -17px;
-  height: 2px;
-  background-color: var(--brand-accent);
-  transition: background-color 200ms ease;
-}
-
 .clarify-panel {
   background-color: var(--brand-surface);
   border: 1px solid var(--brand-clarify);
   border-left-width: 3px;
-  transition: background-color 200ms ease, border-color 200ms ease;
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
 }
 
 .option-pill {
@@ -130,6 +120,45 @@ body {
   border-radius: 9999px;
   display: inline-block;
   flex-shrink: 0;
+}
+
+@keyframes sensorPing {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+.sensor-ring {
+  animation: sensorPing 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes calmSkeletonPulse {
+  0%, 100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.skeleton-pulse {
+  animation: calmSkeletonPulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sensor-ring,
+  .skeleton-pulse {
+    animation: none;
+  }
 }
 
 .btn-accent {

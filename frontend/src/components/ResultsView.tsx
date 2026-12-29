@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { EASE, useCountUp } from '../config/motion';
 import type { AskReadyResponse } from '../types/api';
 
 interface ResultsViewProps {
@@ -19,7 +20,13 @@ interface ResultsViewProps {
   onExportCsv: () => void;
 }
 
-const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
+interface KpiDescriptor {
+  label: string;
+  textValue?: string;
+  numericValue?: number;
+  isCurrency?: boolean;
+  suffix?: string;
+}
 
 function isCurrencyColumn(colName: string): boolean {
   const lower = colName.toLowerCase();
@@ -39,17 +46,21 @@ function formatHeader(colName: string): string {
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
+function formatNumeric(value: number, isCurrency: boolean): string {
+  if (isCurrency) {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      maximumFractionDigits: 2,
+    }).format(value);
+  }
+  return new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value);
+}
+
 function formatCellValue(value: string | number | boolean | null, colName: string): string {
   if (value === null || value === undefined) return '—';
   if (typeof value === 'number') {
-    if (isCurrencyColumn(colName)) {
-      return new Intl.NumberFormat('en-US', {
-        style: 'currency',
-        currency: 'USD',
-        maximumFractionDigits: 2,
-      }).format(value);
-    }
-    return new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value);
+    return formatNumeric(value, isCurrencyColumn(colName));
   }
   return String(value);
 }
@@ -70,7 +81,6 @@ function detectChartColumns(result: AskReadyResponse): {
     }
   }
 
-  // Prefer the last numeric column (typically the primary metric like total_revenue or order_count)
   for (let i = firstRow.length - 1; i >= 0; i -= 1) {
     if (typeof firstRow[i] === 'number' && i !== labelIdx) {
       valueIdx = i;
@@ -82,47 +92,86 @@ function detectChartColumns(result: AskReadyResponse): {
   return { labelIdx, valueIdx };
 }
 
-function deriveKpis(result: AskReadyResponse): { label: string; value: string }[] {
+function deriveKpis(result: AskReadyResponse): KpiDescriptor[] {
   if (result.rows.length === 0) {
     return [
-      { label: 'Records Returned', value: '0' },
-      { label: 'Execution Time', value: `${result.execution_time_ms} ms` },
-      { label: 'Tenant Scope', value: result.tenant_name },
+      { label: 'Records Returned', numericValue: 0, isCurrency: false },
+      { label: 'Execution Time', numericValue: result.execution_time_ms, isCurrency: false, suffix: ' ms' },
+      { label: 'Tenant Scope', textValue: result.tenant_name },
     ];
   }
 
   const chartCols = detectChartColumns(result);
   if (!chartCols) {
     const firstCol = result.columns[0] ?? 'Result';
-    const firstVal = result.rows[0]?.[0] ?? '—';
+    const firstVal = result.rows[0]?.[0] ?? null;
     return [
-      { label: formatHeader(firstCol), value: formatCellValue(firstVal, firstCol) },
-      { label: 'Rows Returned', value: String(result.row_count) },
-      { label: 'Execution Time', value: `${result.execution_time_ms} ms` },
+      typeof firstVal === 'number'
+        ? {
+            label: formatHeader(firstCol),
+            numericValue: firstVal,
+            isCurrency: isCurrencyColumn(firstCol),
+          }
+        : {
+            label: formatHeader(firstCol),
+            textValue: formatCellValue(firstVal, firstCol),
+          },
+      { label: 'Rows Returned', numericValue: result.row_count, isCurrency: false },
+      { label: 'Execution Time', numericValue: result.execution_time_ms, isCurrency: false, suffix: ' ms' },
     ];
   }
 
   const { labelIdx, valueIdx } = chartCols;
   const metricCol = result.columns[valueIdx];
   const labelCol = result.columns[labelIdx];
+  const isCurr = isCurrencyColumn(metricCol);
   const values = result.rows.map((r) => Number(r[valueIdx] ?? 0));
   const total = values.reduce((acc, v) => acc + v, 0);
   const topRow = result.rows[0];
+  const topNum = Number(topRow[valueIdx] ?? 0);
 
   return [
     {
       label: `Top ${formatHeader(labelCol)}`,
-      value: String(topRow[labelIdx] ?? '—'),
+      textValue: String(topRow[labelIdx] ?? '—'),
     },
     {
       label: `Top ${formatHeader(metricCol)}`,
-      value: formatCellValue(topRow[valueIdx], metricCol),
+      numericValue: topNum,
+      isCurrency: isCurr,
     },
     {
       label: `Total (${result.row_count} rows)`,
-      value: formatCellValue(total, metricCol),
+      numericValue: total,
+      isCurrency: isCurr,
     },
   ];
+}
+
+function KpiCard({ kpi, index }: { kpi: KpiDescriptor; index: number }) {
+  const animatedVal = useCountUp(kpi.numericValue ?? null, 700);
+  const formatted =
+    animatedVal !== null
+      ? `${formatNumeric(animatedVal, Boolean(kpi.isCurrency))}${kpi.suffix ?? ''}`
+      : kpi.textValue ?? '—';
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
+      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+      transition={{
+        duration: 0.28,
+        delay: index * 0.05,
+        ease: EASE,
+      }}
+      className="ledger-card rounded-lg p-5"
+    >
+      <div className="micro-label mb-2">{kpi.label}</div>
+      <div className="font-mono-num text-2xl font-medium text-ink truncate">
+        {formatted}
+      </div>
+    </motion.div>
+  );
 }
 
 export function ResultsView({ result, onOpenSql, onExportCsv }: ResultsViewProps) {
@@ -139,13 +188,16 @@ export function ResultsView({ result, onOpenSql, onExportCsv }: ResultsViewProps
     : [];
 
   const metricColName = chartCols ? result.columns[chartCols.valueIdx] : '';
+  const maxChartVal = chartData.length
+    ? Math.max(...chartData.map((d) => d.value), 1)
+    : 1;
 
   return (
     <motion.div
       key={`${result.tenant_slug}-${result.title}-${result.sql_query}`}
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.28, ease: EASE_EDITORIAL }}
+      initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
+      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+      transition={{ duration: 0.28, ease: EASE }}
       className="space-y-6"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -165,18 +217,24 @@ export function ResultsView({ result, onOpenSql, onExportCsv }: ResultsViewProps
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <button
+          <motion.button
             type="button"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.98 }}
+            transition={{ duration: 0.14, ease: EASE }}
             onClick={onExportCsv}
             className="px-3.5 py-2 rounded-md border ledger-border text-xs font-medium text-ink inline-flex items-center gap-1.5 hover:border-accent transition-colors"
             style={{ backgroundColor: 'var(--brand-surface)' }}
           >
             <Download size={13} strokeWidth={1.5} />
             <span>Export CSV</span>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.98 }}
+            transition={{ duration: 0.14, ease: EASE }}
             onClick={onOpenSql}
             className="px-3.5 py-2 rounded-md text-xs font-mono-num inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity"
             style={{
@@ -186,34 +244,26 @@ export function ResultsView({ result, onOpenSql, onExportCsv }: ResultsViewProps
           >
             <span>Show SQL</span>
             <ChevronRight size={13} strokeWidth={1.5} />
-          </button>
+          </motion.button>
         </div>
       </div>
 
+      {/* Step 1: Counting KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {kpis.map((kpi, idx) => (
-          <motion.div
-            key={kpi.label}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              duration: 0.28,
-              delay: idx * 0.05,
-              ease: EASE_EDITORIAL,
-            }}
-            className="ledger-card rounded-lg p-5"
-          >
-            <div className="micro-label mb-2">{kpi.label}</div>
-            <div className="font-mono-num text-2xl font-medium text-ink truncate">
-              {kpi.value}
-            </div>
-          </motion.div>
+          <KpiCard key={`${kpi.label}-${idx}`} kpi={kpi} index={idx} />
         ))}
       </div>
 
+      {/* Step 2 & 3: Recharts Visualization + Smooth Breakdown Bars */}
       {showChart && (
-        <div className="ledger-card rounded-lg p-6">
-          <div className="flex items-center justify-between mb-5">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, delay: 0.12, ease: EASE }}
+          className="ledger-card rounded-lg p-6 space-y-6"
+        >
+          <div className="flex items-center justify-between">
             <span className="micro-label">{formatHeader(metricColName)}</span>
             <span className="font-mono-num text-xs text-muted">
               {result.row_count} records &middot; {result.execution_time_ms} ms
@@ -242,7 +292,10 @@ export function ResultsView({ result, onOpenSql, onExportCsv }: ResultsViewProps
                     width={52}
                   />
                   <Tooltip
-                    formatter={(val: number) => [formatCellValue(val, metricColName), formatHeader(metricColName)]}
+                    formatter={(val: number) => [
+                      formatCellValue(val, metricColName),
+                      formatHeader(metricColName),
+                    ]}
                     contentStyle={{
                       backgroundColor: 'var(--brand-surface)',
                       border: '1px solid var(--brand-border)',
@@ -260,7 +313,7 @@ export function ResultsView({ result, onOpenSql, onExportCsv }: ResultsViewProps
                     dot={{ r: 3.5, fill: 'var(--brand-accent)' }}
                     activeDot={{ r: 5, fill: 'var(--brand-clarify)' }}
                     isAnimationActive
-                    animationDuration={550}
+                    animationDuration={650}
                     animationEasing="ease-out"
                   />
                 </LineChart>
@@ -285,7 +338,10 @@ export function ResultsView({ result, onOpenSql, onExportCsv }: ResultsViewProps
                   />
                   <Tooltip
                     cursor={{ fill: 'var(--brand-accent-soft)' }}
-                    formatter={(val: number) => [formatCellValue(val, metricColName), formatHeader(metricColName)]}
+                    formatter={(val: number) => [
+                      formatCellValue(val, metricColName),
+                      formatHeader(metricColName),
+                    ]}
                     contentStyle={{
                       backgroundColor: 'var(--brand-surface)',
                       border: '1px solid var(--brand-border)',
@@ -301,17 +357,57 @@ export function ResultsView({ result, onOpenSql, onExportCsv }: ResultsViewProps
                     radius={[3, 3, 0, 0]}
                     maxBarSize={64}
                     isAnimationActive
-                    animationDuration={550}
+                    animationDuration={650}
                     animationEasing="ease-out"
                   />
                 </BarChart>
               )}
             </ResponsiveContainer>
           </div>
-        </div>
+
+          {result.chart_type !== 'line' && chartData.length > 0 && (
+            <div className="pt-4 border-t ledger-border space-y-2.5">
+              {chartData.slice(0, 5).map((item, idx) => {
+                const ratio = Math.max(0.04, Math.min(1, item.value / maxChartVal));
+                return (
+                  <div key={`${item.name}-${idx}`} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-ink font-medium truncate pr-3">{item.name}</span>
+                      <span className="font-mono-num text-muted shrink-0">
+                        {formatCellValue(item.value, metricColName)}
+                      </span>
+                    </div>
+                    <div
+                      className="h-1.5 w-full rounded-full overflow-hidden"
+                      style={{ backgroundColor: 'var(--brand-accent-soft)' }}
+                    >
+                      <motion.div
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: ratio }}
+                        transition={{
+                          duration: 0.55,
+                          delay: 0.14 + idx * 0.04,
+                          ease: EASE,
+                        }}
+                        className="h-full w-full origin-left rounded-full"
+                        style={{ backgroundColor: 'var(--brand-accent)' }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </motion.div>
       )}
 
-      <div className="ledger-card rounded-lg overflow-hidden">
+      {/* Step 4: Staggered Data Table */}
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, delay: 0.18, ease: EASE }}
+        className="ledger-card rounded-lg overflow-hidden"
+      >
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead
@@ -338,9 +434,9 @@ export function ResultsView({ result, onOpenSql, onExportCsv }: ResultsViewProps
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{
-                    duration: 0.28,
-                    delay: Math.min(rowIdx * 0.03, 0.24),
-                    ease: EASE_EDITORIAL,
+                    duration: 0.26,
+                    delay: 0.2 + Math.min(rowIdx * 0.03, 0.3),
+                    ease: EASE,
                   }}
                   className="transition-colors"
                 >
@@ -376,7 +472,7 @@ export function ResultsView({ result, onOpenSql, onExportCsv }: ResultsViewProps
             </tbody>
           </table>
         </div>
-      </div>
+      </motion.div>
     </motion.div>
   );
 }

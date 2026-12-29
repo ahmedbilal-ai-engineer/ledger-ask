@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { Header } from './components/Header';
 import { OverviewPage } from './components/OverviewPage';
 import { SchemaPage } from './components/SchemaPage';
@@ -11,6 +12,7 @@ import {
   resolveCompanySlugFromLocation,
   type BrandTheme,
 } from './config/brand';
+import { EASE, PAGE_VARIANTS } from './config/motion';
 import { askLedger, fetchSchema, fetchTenant } from './services/api';
 import type {
   AskClarificationResponse,
@@ -251,67 +253,85 @@ export default function App() {
   }
 
   return (
-    <div
-      className="min-h-screen flex flex-col transition-opacity duration-150"
-      style={{ opacity: brandReady ? 1 : 0 }}
-    >
-      <Header
-        activeScreen={activeScreen}
-        onNavigate={handleNavigate}
-        theme={activeTheme}
-      />
+    <MotionConfig reducedMotion="user">
+      <div
+        className="min-h-screen flex flex-col transition-opacity duration-200"
+        style={{ opacity: brandReady ? 1 : 0 }}
+      >
+        <Header
+          activeScreen={activeScreen}
+          onNavigate={handleNavigate}
+          theme={activeTheme}
+        />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-5 py-10 md:py-14">
-        {activeScreen === 'overview' && (
-          <OverviewPage theme={activeTheme} onJumpToPrompt={handleJumpToPrompt} />
-        )}
+        <main className="flex-1 max-w-6xl w-full mx-auto px-5 py-10 md:py-14">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeScreen}
+              variants={PAGE_VARIANTS}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+            >
+              {activeScreen === 'overview' && (
+                <OverviewPage theme={activeTheme} onJumpToPrompt={handleJumpToPrompt} />
+              )}
 
-        {activeScreen === 'workspace' && (
-          <WorkspacePage
-            theme={activeTheme}
-            inputValue={inputValue}
-            onInputChange={setInputValue}
-            loading={loading}
-            error={error}
-            clarification={clarification}
-            selectedOption={selectedOption}
-            result={result}
-            onRunPrompt={(prompt, choice) => void runPrompt(prompt, choice)}
-            onDismissClarification={() => {
-              setClarification(null);
-              setSelectedOption(null);
-            }}
-            onOpenSql={() => setSqlDrawerOpen(true)}
-            onExportCsv={handleExportCsv}
-          />
-        )}
+              {activeScreen === 'workspace' && (
+                <WorkspacePage
+                  theme={activeTheme}
+                  inputValue={inputValue}
+                  onInputChange={setInputValue}
+                  loading={loading}
+                  error={error}
+                  clarification={clarification}
+                  selectedOption={selectedOption}
+                  result={result}
+                  onRunPrompt={(prompt, choice) => void runPrompt(prompt, choice)}
+                  onDismissClarification={() => {
+                    setClarification(null);
+                    setSelectedOption(null);
+                  }}
+                  onOpenSql={() => setSqlDrawerOpen(true)}
+                  onExportCsv={handleExportCsv}
+                />
+              )}
 
-        {activeScreen === 'schema' && (
-          <SchemaPage
-            tables={schemaTables}
-            history={history}
-            onReloadHistory={handleReloadHistory}
-          />
-        )}
-      </main>
+              {activeScreen === 'schema' && (
+                <SchemaPage
+                  tables={schemaTables}
+                  history={history}
+                  onReloadHistory={handleReloadHistory}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
 
-      <SqlDrawer
-        open={sqlDrawerOpen}
-        result={result}
-        onClose={() => setSqlDrawerOpen(false)}
-      />
+        <SqlDrawer
+          open={sqlDrawerOpen}
+          result={result}
+          onClose={() => setSqlDrawerOpen(false)}
+        />
 
-      {toast && (
-        <div
-          className="fixed bottom-5 right-5 px-4 py-2.5 rounded-md text-xs font-mono-num z-50 border ledger-border"
-          style={{
-            backgroundColor: 'var(--brand-ink)',
-            color: 'var(--brand-canvas)',
-          }}
-        >
-          {toast}
-        </div>
-      )}
-    </div>
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={{ duration: 0.2, ease: EASE }}
+              className="fixed bottom-5 right-5 px-4 py-2.5 rounded-md text-xs font-mono-num z-50 border ledger-border"
+              style={{
+                backgroundColor: 'var(--brand-ink)',
+                color: 'var(--brand-canvas)',
+              }}
+            >
+              {toast}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </MotionConfig>
   );
 }

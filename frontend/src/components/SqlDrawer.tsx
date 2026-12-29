@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Copy, X } from 'lucide-react';
+import { EASE } from '../config/motion';
 import type { AskReadyResponse } from '../types/api';
 
 interface SqlDrawerProps {
@@ -8,8 +9,6 @@ interface SqlDrawerProps {
   result: AskReadyResponse | null;
   onClose: () => void;
 }
-
-const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
 
 export function SqlDrawer({ open, result, onClose }: SqlDrawerProps) {
   const [copied, setCopied] = useState(false);
@@ -38,7 +37,7 @@ export function SqlDrawer({ open, result, onClose }: SqlDrawerProps) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.22 }}
+            transition={{ duration: 0.22, ease: EASE }}
             onClick={onClose}
             className="fixed inset-0 z-40"
             style={{ backgroundColor: 'rgba(20, 18, 16, 0.36)' }}
@@ -48,7 +47,7 @@ export function SqlDrawer({ open, result, onClose }: SqlDrawerProps) {
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
-            transition={{ duration: 0.28, ease: EASE_EDITORIAL }}
+            transition={{ duration: 0.28, ease: EASE }}
             aria-label="SQL Inspector Drawer"
             className="fixed top-0 right-0 bottom-0 z-50 w-full max-w-[520px] flex flex-col border-l"
             style={{
@@ -119,7 +118,7 @@ export function SqlDrawer({ open, result, onClose }: SqlDrawerProps) {
                 className="font-mono-num text-[11px] truncate"
                 style={{ color: 'var(--brand-sql-muted)' }}
               >
-                Model: {result.model ?? 'gemini-3.5-flash-lite'} &middot; Tokens:{' '}
+                Model: {result.model ?? 'gemini-2.5-flash-lite'} &middot; Tokens:{' '}
                 {result.total_tokens ?? 0} &middot; Cached: {result.cache_hit ? 'Yes' : 'No'}
               </div>
               <div className="flex items-center justify-between">
@@ -127,26 +126,43 @@ export function SqlDrawer({ open, result, onClose }: SqlDrawerProps) {
                   className="font-mono-num text-xs"
                   style={{ color: 'var(--brand-sql-kw)' }}
                 >
-                  {copied ? 'Copied to clipboard' : `Role: ledgerask_readonly`}
+                  {copied ? 'Copied to clipboard' : 'Role: ledgerask_readonly'}
                 </span>
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.97 }}
                   onClick={handleCopy}
-                  className="px-4 py-2 rounded-md border text-xs font-mono-num inline-flex items-center gap-2 hover:bg-white/10 transition-colors"
+                  className="px-4 py-2 rounded-md border text-xs font-mono-num inline-flex items-center justify-center min-w-[106px] overflow-hidden hover:bg-white/10 transition-colors"
                   style={{ borderColor: 'rgba(255, 255, 255, 0.2)' }}
                 >
-                  {copied ? (
-                    <>
-                      <Check size={13} strokeWidth={1.5} />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy size={13} strokeWidth={1.5} />
-                      <span>Copy SQL</span>
-                    </>
-                  )}
-                </button>
+                  <AnimatePresence mode="wait" initial={false}>
+                    {copied ? (
+                      <motion.span
+                        key="copied"
+                        initial={{ y: '40%', opacity: 0 }}
+                        animate={{ y: 0, opacity: 1 }}
+                        exit={{ y: '-40%', opacity: 0 }}
+                        transition={{ duration: 0.18, ease: EASE }}
+                        className="inline-flex items-center gap-2"
+                      >
+                        <Check size={13} strokeWidth={1.5} />
+                        <span>Copied</span>
+                      </motion.span>
+                    ) : (
+                      <motion.span
+                        key="copy"
+                        initial={{ y: '40%', opacity: 0 }}
+                        animate={{ y: 0, opacity: 1 }}
+                        exit={{ y: '-40%', opacity: 0 }}
+                        transition={{ duration: 0.18, ease: EASE }}
+                        className="inline-flex items-center gap-2"
+                      >
+                        <Copy size={13} strokeWidth={1.5} />
+                        <span>Copy SQL</span>
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </motion.button>
               </div>
             </div>
           </motion.aside>

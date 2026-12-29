@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
 import { CornerDownLeft } from 'lucide-react';
 import type { BrandTheme } from '../config/brand';
+import { EASE } from '../config/motion';
 
 interface OverviewPageProps {
   theme: BrandTheme;
@@ -14,7 +15,19 @@ const STARTER_PROMPTS = [
   'How many customers signed up?',
 ];
 
-const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
+const HERO_ITEM = {
+  hidden: { opacity: 0, y: 14, filter: 'blur(6px)' },
+  show: (index: number) => ({
+    opacity: 1,
+    y: 0,
+    filter: 'blur(0px)',
+    transition: {
+      duration: 0.45,
+      delay: index * 0.06,
+      ease: EASE,
+    },
+  }),
+};
 
 export function OverviewPage({ theme, onJumpToPrompt }: OverviewPageProps) {
   const [heroInput, setHeroInput] = useState('');
@@ -27,36 +40,53 @@ export function OverviewPage({ theme, onJumpToPrompt }: OverviewPageProps) {
 
   return (
     <section className="space-y-16">
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: EASE_EDITORIAL }}
-        className="max-w-3xl"
-      >
-        <div className="micro-label mb-5 flex items-center gap-3">
+      <div className="max-w-3xl">
+        <motion.div
+          custom={0}
+          initial="hidden"
+          animate="show"
+          variants={HERO_ITEM}
+          className="micro-label mb-5 flex items-center gap-3"
+        >
           <span
             className="status-dot"
             style={{ backgroundColor: 'var(--brand-accent)' }}
           />
           <span>{theme.tagline}</span>
-        </div>
+        </motion.div>
 
-        <h1 className="font-display text-5xl sm:text-6xl md:text-7xl leading-[1.03] tracking-tight text-ink mb-6">
+        <motion.h1
+          custom={1}
+          initial="hidden"
+          animate="show"
+          variants={HERO_ITEM}
+          className="font-display text-5xl sm:text-6xl md:text-7xl leading-[1.03] tracking-tight text-ink mb-6"
+        >
           Ask your data in plain English.
           <br />
           <span className="italic" style={{ color: 'var(--brand-accent)' }}>
             Clarified
           </span>{' '}
           before queried.
-        </h1>
+        </motion.h1>
 
-        <p className="text-base sm:text-lg text-muted leading-relaxed max-w-xl mb-9">
+        <motion.p
+          custom={2}
+          initial="hidden"
+          animate="show"
+          variants={HERO_ITEM}
+          className="text-base sm:text-lg text-muted leading-relaxed max-w-xl mb-9"
+        >
           Most text-to-SQL tools guess what you mean by &ldquo;best,&rdquo; &ldquo;top,&rdquo; or
           &ldquo;active&rdquo; and return a confident wrong number. {theme.brandName} pauses to ask
           first, then executes a verified, read-only PostgreSQL query.
-        </p>
+        </motion.p>
 
-        <form
+        <motion.form
+          custom={3}
+          initial="hidden"
+          animate="show"
+          variants={HERO_ITEM}
           onSubmit={handleSubmit}
           className="ledger-card rounded-lg p-2 flex items-center gap-2 max-w-2xl mb-4"
         >
@@ -67,45 +97,57 @@ export function OverviewPage({ theme, onJumpToPrompt }: OverviewPageProps) {
             placeholder="Try: Who was the best customer last month?"
             className="flex-1 bg-transparent px-3 py-2.5 text-sm sm:text-base text-ink placeholder:text-muted focus:outline-none"
           />
-          <button
+          <motion.button
             type="submit"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.98 }}
+            transition={{ duration: 0.16, ease: EASE }}
             className="btn-accent px-4 py-2.5 rounded-md text-sm font-medium inline-flex items-center gap-2 shrink-0"
           >
             <span>Ask</span>
             <CornerDownLeft size={14} strokeWidth={1.5} />
-          </button>
-        </form>
+          </motion.button>
+        </motion.form>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <motion.div
+          custom={4}
+          initial="hidden"
+          animate="show"
+          variants={HERO_ITEM}
+          className="flex flex-wrap items-center gap-2 text-xs"
+        >
           <span className="micro-label mr-1">Try:</span>
           {STARTER_PROMPTS.map((prompt) => (
-            <button
+            <motion.button
               key={prompt}
               type="button"
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.98 }}
+              transition={{ duration: 0.16, ease: EASE }}
               onClick={() => onJumpToPrompt(prompt)}
               className="px-3 py-1.5 rounded-md border ledger-border text-ink transition-colors hover:border-accent"
               style={{ backgroundColor: 'var(--brand-surface)' }}
             >
               {prompt}
-            </button>
+            </motion.button>
           ))}
-        </div>
-      </motion.div>
+        </motion.div>
+      </div>
 
       <motion.div
-        initial={{ opacity: 0, y: 14 }}
-        whileInView={{ opacity: 1, y: 0 }}
+        initial={{ opacity: 0, y: 14, filter: 'blur(4px)' }}
+        whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
         viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 0.35, ease: EASE_EDITORIAL }}
+        transition={{ duration: 0.4, ease: EASE }}
         className="pt-10 border-t ledger-border"
       >
         <div className="micro-label mb-6">How the pipeline works</div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            whileInView={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0, y: 14, filter: 'blur(4px)' }}
+            whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             viewport={{ once: true, amount: 0.2 }}
-            transition={{ duration: 0.32, delay: 0.04, ease: EASE_EDITORIAL }}
+            transition={{ duration: 0.36, delay: 0.04, ease: EASE }}
             className="ledger-card rounded-lg p-6 flex flex-col justify-between"
           >
             <div>
@@ -124,10 +166,10 @@ export function OverviewPage({ theme, onJumpToPrompt }: OverviewPageProps) {
           </motion.div>
 
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            whileInView={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0, y: 14, filter: 'blur(4px)' }}
+            whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             viewport={{ once: true, amount: 0.2 }}
-            transition={{ duration: 0.32, delay: 0.1, ease: EASE_EDITORIAL }}
+            transition={{ duration: 0.36, delay: 0.11, ease: EASE }}
             className="ledger-card rounded-lg p-6 flex flex-col justify-between"
             style={{ borderTop: '3px solid var(--brand-clarify)' }}
           >
@@ -158,10 +200,10 @@ export function OverviewPage({ theme, onJumpToPrompt }: OverviewPageProps) {
           </motion.div>
 
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            whileInView={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0, y: 14, filter: 'blur(4px)' }}
+            whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             viewport={{ once: true, amount: 0.2 }}
-            transition={{ duration: 0.32, delay: 0.16, ease: EASE_EDITORIAL }}
+            transition={{ duration: 0.36, delay: 0.18, ease: EASE }}
             className="ledger-card rounded-lg p-6 flex flex-col justify-between"
             style={{ borderTop: '3px solid var(--brand-accent)' }}
           >
@@ -194,7 +236,7 @@ export function OverviewPage({ theme, onJumpToPrompt }: OverviewPageProps) {
         initial={{ opacity: 0, y: 10 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 0.3, ease: EASE_EDITORIAL }}
+        transition={{ duration: 0.32, ease: EASE }}
         className="ledger-card rounded-lg px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs"
       >
         <span className="micro-label">Core Stack</span>

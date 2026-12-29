@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
 import { X } from 'lucide-react';
+import { EASE } from '../config/motion';
 import type { AskClarificationResponse } from '../types/api';
 
 interface ClarificationCardProps {
@@ -10,8 +11,6 @@ interface ClarificationCardProps {
   onSelectOption: (option: string) => void;
   onDismiss: () => void;
 }
-
-const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
 
 export function ClarificationCard({
   clarification,
@@ -32,19 +31,25 @@ export function ClarificationCard({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12, height: 0 }}
-      animate={{ opacity: 1, y: 0, height: 'auto' }}
-      exit={{ opacity: 0, y: -8, height: 0 }}
-      transition={{ duration: 0.3, ease: EASE_EDITORIAL }}
-      className="overflow-hidden mb-6"
+      initial={{ opacity: 0, y: 10, scale: 0.96, filter: 'blur(6px)' }}
+      animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+      exit={{ opacity: 0, y: -6, scale: 0.98, filter: 'blur(4px)' }}
+      transition={{ duration: 0.22, ease: EASE }}
+      className="mb-6"
     >
       <div className="clarify-panel rounded-lg p-6">
         <div className="flex items-start justify-between gap-4 mb-3">
-          <div className="flex items-center gap-2">
-            <span
-              className="status-dot"
-              style={{ backgroundColor: 'var(--brand-clarify)' }}
-            />
+          <div className="flex items-center gap-2.5">
+            <span className="relative inline-flex items-center justify-center w-2.5 h-2.5">
+              <span
+                className="sensor-ring absolute inset-0 rounded-full"
+                style={{ backgroundColor: 'var(--brand-clarify)' }}
+              />
+              <span
+                className="status-dot relative"
+                style={{ backgroundColor: 'var(--brand-clarify)' }}
+              />
+            </span>
             <span className="micro-label" style={{ color: 'var(--brand-clarify)' }}>
               Clarification Required &middot; Ambiguous Metric
             </span>
@@ -75,10 +80,12 @@ export function ClarificationCard({
               disabled={loading}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.98 }}
               transition={{
                 duration: 0.22,
                 delay: idx * 0.04,
-                ease: EASE_EDITORIAL,
+                ease: EASE,
               }}
               onClick={() => onSelectOption(option)}
               className={`option-pill px-4 py-2 rounded-md text-sm font-medium disabled:opacity-60 ${
@@ -101,13 +108,16 @@ export function ClarificationCard({
             placeholder="Other metric (e.g., avg order value)..."
             className="flex-1 bg-transparent text-xs text-ink placeholder:text-muted focus:outline-none py-1.5"
           />
-          <button
+          <motion.button
             type="submit"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.98 }}
+            transition={{ duration: 0.14, ease: EASE }}
             disabled={loading || !customMetric.trim()}
             className="px-3 py-1.5 rounded border ledger-border text-xs font-mono-num text-ink hover:border-accent transition-colors disabled:opacity-50"
           >
             Apply
-          </button>
+          </motion.button>
         </form>
       </div>
     </motion.div>
