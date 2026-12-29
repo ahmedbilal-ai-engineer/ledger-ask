@@ -186,7 +186,15 @@ def _to_strict_outcome(wire: _GeminiWireSchema) -> LLMOutcome:
     )
 
 
-FALLBACK_FREE_TIER_MODEL = "gemini-2.5-flash-lite"
+FALLBACK_FREE_TIER_MODELS = (
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+    "gemini-2.0-flash-lite",
+)
+
+_RESOLVED_MODEL_LOCK = threading.Lock()
+_RESOLVED_WORKING_MODEL: Optional[str] = None
 
 
 def _is_model_not_found_error(exc: Exception) -> bool:
@@ -202,6 +210,39 @@ def _is_thinking_config_error(exc: Exception) -> bool:
     return "thinking" in msg and ("400" in msg or "invalid_argument" in msg or "not supported" in msg)
 
 
+def _discover_cheapest_flash_model(client: genai.Client) -> Optional[str]:
+    """Query free models.list metadata once to find an active Flash-Lite / Flash model on this API key."""
+    excluded = ("pro", "imagen", "veo", "embedding", "tts", "audio", "image", "live", "robotics", "computer-use")
+    flash_lite: list[str] = []
+    flash_other: list[str] = []
+
+    try:
+        for m in client.models.list():
+            name = (getattr(m, "name", "") or "").replace("models/", "")
+            lower = name.lower()
+            actions = [str(a).lower() for a in (getattr(m, "supported_actions", None) or [])]
+            if actions and not any("generatecontent" in a for a in actions):
+                continue
+            if "gemini" not in lower or "flash" not in lower:
+                continue
+            if any(bad in lower for bad in excluded):
+                continue
+            if "lite" in lower:
+                flash_lite.append(name)
+            else:
+                flash_other.append(name)
+    except Exception:
+        logger.warning("Failed to list Gemini models during 404 fallback", exc_info=True)
+        return None
+
+    # Prefer newest Flash-Lite, then newest Flash
+    if flash_lite:
+        return sorted(flash_lite, reverse=True)[0]
+    if flash_other:
+        return sorted(flash_other, reverse=True)[0]
+    return None
+
+
 def _call_gemini_api(
     question: str,
     clarification: Optional[str],
@@ -209,7 +250,9 @@ def _call_gemini_api(
     api_key: str,
     max_output_tokens: int,
 ) -> tuple[LLMOutcome, LLMUsageMeta]:
-    """Execute a single non-retried, token-capped Gemini API call with safe model/thinking fallback."""
+    """Execute a single non-retried, token-capped Gemini API call with automatic Flash-Lite 404 recovery."""
+    global _RESOLVED_WORKING_MODEL
+
     http_options = types.HttpOptions(
         retry_options=types.HttpRetryOptions(attempts=1),  # 0 transport retries
     )
@@ -237,33 +280,56 @@ def _call_gemini_api(
             config=types.GenerateContentConfig(**config_kwargs),
         )
 
-    active_model = model
-    try:
-        response = _invoke(active_model, include_thinking_zero=True)
-    except Exception as exc:
-        if _is_rate_limit_error(exc):
-            raise GeminiRateLimitError(
-                "Rate limit reached on the demo AI key. Please wait a moment and try again."
-            ) from exc
-        if _is_thinking_config_error(exc):
-            logger.warning("Model %s rejected thinking_budget=0; retrying without thinking_config.", active_model)
-            response = _invoke(active_model, include_thinking_zero=False)
-        elif _is_model_not_found_error(exc) and active_model != FALLBACK_FREE_TIER_MODEL:
-            logger.warning("Model %s not found (404); falling back to %s.", active_model, FALLBACK_FREE_TIER_MODEL)
-            active_model = FALLBACK_FREE_TIER_MODEL
-            try:
-                response = _invoke(active_model, include_thinking_zero=True)
-            except Exception as fb_exc:
-                if _is_rate_limit_error(fb_exc):
-                    raise GeminiRateLimitError(
-                        "Rate limit reached on the demo AI key. Please wait a moment and try again."
-                    ) from fb_exc
-                if _is_thinking_config_error(fb_exc):
-                    response = _invoke(active_model, include_thinking_zero=False)
-                else:
-                    raise
-        else:
+    def _invoke_with_thinking_fallback(target_model: str):
+        try:
+            return _invoke(target_model, include_thinking_zero=True)
+        except Exception as exc:
+            if _is_rate_limit_error(exc):
+                raise GeminiRateLimitError(
+                    "Rate limit reached on the demo AI key. Please wait a moment and try again."
+                ) from exc
+            if _is_thinking_config_error(exc):
+                logger.warning("Model %s rejected thinking_budget=0; retrying without thinking_config.", target_model)
+                return _invoke(target_model, include_thinking_zero=False)
             raise
+
+    with _RESOLVED_MODEL_LOCK:
+        cached_model = _RESOLVED_WORKING_MODEL
+
+    candidates: list[str] = []
+    for candidate in (cached_model, model, *FALLBACK_FREE_TIER_MODELS):
+        if candidate and candidate not in candidates:
+            candidates.append(candidate)
+
+    response = None
+    active_model = candidates[0]
+    last_404_exc: Optional[Exception] = None
+
+    for candidate in candidates:
+        active_model = candidate
+        try:
+            response = _invoke_with_thinking_fallback(candidate)
+            break
+        except Exception as exc:
+            if _is_model_not_found_error(exc):
+                last_404_exc = exc
+                logger.warning("Gemini model '%s' returned 404; trying next Flash candidate.", candidate)
+                continue
+            raise
+
+    if response is None:
+        discovered = _discover_cheapest_flash_model(client)
+        if discovered and discovered not in candidates:
+            active_model = discovered
+            logger.info("Discovered available Gemini Flash model on this API key: %s", discovered)
+            response = _invoke_with_thinking_fallback(discovered)
+        elif last_404_exc is not None:
+            raise last_404_exc
+        else:
+            raise RuntimeError("No compatible Gemini Flash model found for this API key.")
+
+    with _RESOLVED_MODEL_LOCK:
+        _RESOLVED_WORKING_MODEL = active_model
 
     raw_text = (response.text or "").strip()
     if not raw_text:
