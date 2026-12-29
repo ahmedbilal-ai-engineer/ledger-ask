@@ -25,6 +25,7 @@ from backend.demo_data import (
 from backend.llm import (
     DailyLLMCapExceeded,
     GeminiRateLimitError,
+    GeminiUnavailableError,
     make_cache_key,
     plan_query_with_gemini,
 )
@@ -238,6 +239,8 @@ def ask_ledger(payload: AskRequest, request: Request):
             status_code=429,
             detail="Rate limit reached on the demo AI key. Please wait a moment and try again.",
         ) from exc
+    except GeminiUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except DailyLLMCapExceeded as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     except Exception as exc:

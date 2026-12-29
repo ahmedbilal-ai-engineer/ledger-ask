@@ -51,6 +51,18 @@ class GeminiRateLimitError(RuntimeError):
     """Raised when the Gemini API returns HTTP 429 or quota exhaustion."""
 
 
+class GeminiUnavailableError(RuntimeError):
+    """Raised when Gemini returns temporary HTTP 503 UNAVAILABLE."""
+
+
+def _is_unavailable_error(exc: Exception) -> bool:
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if code == 503:
+        return True
+    msg = str(exc).lower()
+    return "503" in msg or "unavailable" in msg or "high demand" in msg
+
+
 def _is_rate_limit_error(exc: Exception) -> bool:
     code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
     if code == 429:
@@ -346,7 +358,7 @@ def _call_gemini_api(
 
     response = None
     active_model = candidates[0]
-    last_404_exc: Optional[Exception] = None
+    last_recoverable_exc: Optional[Exception] = None
 
     for candidate in candidates:
         active_model = candidate
@@ -354,9 +366,9 @@ def _call_gemini_api(
             response = _invoke_with_schema_fallback(candidate)
             break
         except Exception as exc:
-            if _is_model_not_found_error(exc):
-                last_404_exc = exc
-                logger.warning("Gemini model '%s' returned 404; trying next Flash candidate.", candidate)
+            if _is_model_not_found_error(exc) or _is_unavailable_error(exc):
+                last_recoverable_exc = exc
+                logger.warning("Gemini model '%s' returned 404/503; trying next Flash candidate.", candidate)
                 continue
             raise
 
@@ -365,9 +377,20 @@ def _call_gemini_api(
         if discovered and discovered not in candidates:
             active_model = discovered
             logger.info("Discovered available Gemini Flash model on this API key: %s", discovered)
-            response = _invoke_with_schema_fallback(discovered)
-        elif last_404_exc is not None:
-            raise last_404_exc
+            try:
+                response = _invoke_with_schema_fallback(discovered)
+            except Exception as exc:
+                if _is_unavailable_error(exc):
+                    raise GeminiUnavailableError(
+                        "Gemini is temporarily experiencing high demand. Please try again in a moment."
+                    ) from exc
+                raise
+        elif last_recoverable_exc is not None:
+            if _is_unavailable_error(last_recoverable_exc):
+                raise GeminiUnavailableError(
+                    "Gemini is temporarily experiencing high demand. Please try again in a moment."
+                ) from last_recoverable_exc
+            raise last_recoverable_exc
         else:
             raise RuntimeError("No compatible Gemini Flash model found for this API key.")
 
