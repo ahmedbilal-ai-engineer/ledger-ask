@@ -103,8 +103,10 @@ CREATE POLICY tenant_isolation_visits ON visits
 
 -- -----------------------------------------------------------------------------
 -- 5. Restricted Non-Superuser Read-Only Role (ledgerask_readonly)
---    Prevents AI-generated SQL from mutating data or bypassing RLS.
---    Note: Replace the placeholder password before using in production.
+--    CRITICAL: Do NOT use Supabase's built-in `postgres` or
+--    `supabase_read_only_user` roles for AI-generated SQL — both bypass RLS.
+--    `ledgerask_readonly` has NOBYPASSRLS and SELECT-only grants on the 5 tables.
+--    Replace CHANGE_ME_STRONG_PASSWORD with a strong password before production.
 -- -----------------------------------------------------------------------------
 DO $$
 BEGIN
@@ -116,7 +118,7 @@ BEGIN
             NOCREATEROLE
             NOREPLICATION
             NOBYPASSRLS
-            PASSWORD 'CHANGE_ME_STRONG_READONLY_PASSWORD';
+            PASSWORD 'CHANGE_ME_STRONG_PASSWORD';
     END IF;
 END
 $$;
