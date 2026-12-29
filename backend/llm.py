@@ -186,6 +186,22 @@ def _to_strict_outcome(wire: _GeminiWireSchema) -> LLMOutcome:
     )
 
 
+FALLBACK_FREE_TIER_MODEL = "gemini-2.5-flash-lite"
+
+
+def _is_model_not_found_error(exc: Exception) -> bool:
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if code == 404:
+        return True
+    msg = str(exc).lower()
+    return "404" in msg or "not_found" in msg or "is not found" in msg
+
+
+def _is_thinking_config_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return "thinking" in msg and ("400" in msg or "invalid_argument" in msg or "not supported" in msg)
+
+
 def _call_gemini_api(
     question: str,
     clarification: Optional[str],
@@ -193,9 +209,9 @@ def _call_gemini_api(
     api_key: str,
     max_output_tokens: int,
 ) -> tuple[LLMOutcome, LLMUsageMeta]:
-    """Execute a single non-retried, token-capped Gemini API call."""
+    """Execute a single non-retried, token-capped Gemini API call with safe model/thinking fallback."""
     http_options = types.HttpOptions(
-        retry_options=types.HttpRetryOptions(attempts=1),  # 0 retries
+        retry_options=types.HttpRetryOptions(attempts=1),  # 0 transport retries
     )
     client = genai.Client(api_key=api_key, http_options=http_options)
 
@@ -205,28 +221,49 @@ def _call_gemini_api(
         else f"Question: {question}"
     )
 
-    config_kwargs: dict = {
-        "system_instruction": COMPACT_SYSTEM_PROMPT,
-        "temperature": 0.0,
-        "max_output_tokens": max_output_tokens,
-        "response_mime_type": "application/json",
-        "response_schema": _GeminiWireSchema,
-    }
-    if hasattr(types, "ThinkingConfig"):
-        config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
-
-    try:
-        response = client.models.generate_content(
-            model=model,
+    def _invoke(target_model: str, include_thinking_zero: bool):
+        config_kwargs: dict = {
+            "system_instruction": COMPACT_SYSTEM_PROMPT,
+            "temperature": 0.0,
+            "max_output_tokens": max_output_tokens,
+            "response_mime_type": "application/json",
+            "response_schema": _GeminiWireSchema,
+        }
+        if include_thinking_zero and hasattr(types, "ThinkingConfig"):
+            config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+        return client.models.generate_content(
+            model=target_model,
             contents=user_prompt,
             config=types.GenerateContentConfig(**config_kwargs),
         )
+
+    active_model = model
+    try:
+        response = _invoke(active_model, include_thinking_zero=True)
     except Exception as exc:
         if _is_rate_limit_error(exc):
             raise GeminiRateLimitError(
                 "Rate limit reached on the demo AI key. Please wait a moment and try again."
             ) from exc
-        raise
+        if _is_thinking_config_error(exc):
+            logger.warning("Model %s rejected thinking_budget=0; retrying without thinking_config.", active_model)
+            response = _invoke(active_model, include_thinking_zero=False)
+        elif _is_model_not_found_error(exc) and active_model != FALLBACK_FREE_TIER_MODEL:
+            logger.warning("Model %s not found (404); falling back to %s.", active_model, FALLBACK_FREE_TIER_MODEL)
+            active_model = FALLBACK_FREE_TIER_MODEL
+            try:
+                response = _invoke(active_model, include_thinking_zero=True)
+            except Exception as fb_exc:
+                if _is_rate_limit_error(fb_exc):
+                    raise GeminiRateLimitError(
+                        "Rate limit reached on the demo AI key. Please wait a moment and try again."
+                    ) from fb_exc
+                if _is_thinking_config_error(fb_exc):
+                    response = _invoke(active_model, include_thinking_zero=False)
+                else:
+                    raise
+        else:
+            raise
 
     raw_text = (response.text or "").strip()
     if not raw_text:
@@ -241,7 +278,7 @@ def _call_gemini_api(
     total_tokens = int(getattr(usage, "total_token_count", 0) or (prompt_tokens + candidates_tokens))
 
     meta = LLMUsageMeta(
-        model=model,
+        model=active_model,
         prompt_tokens=prompt_tokens,
         candidates_tokens=candidates_tokens,
         total_tokens=total_tokens,

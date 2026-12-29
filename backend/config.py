@@ -12,7 +12,7 @@ load_dotenv("backend/.env")
 
 class Settings(BaseSettings):
     gemini_api_key: Optional[str] = None
-    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_model: str = "gemini-2.5-flash-lite"
     database_url: Optional[str] = None
     database_readonly_url: Optional[str] = None
     cors_origins: str = "*"

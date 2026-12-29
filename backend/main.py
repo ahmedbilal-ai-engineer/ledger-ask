@@ -240,11 +240,14 @@ def ask_ledger(payload: AskRequest, request: Request):
         ) from exc
     except DailyLLMCapExceeded as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
-    except Exception:
+    except Exception as exc:
         logger.exception("Gemini planning failed for tenant=%s", tenant["slug"])
+        reason = type(exc).__name__
+        code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+        suffix = f" ({reason}, HTTP {code})" if code else f" ({reason})"
         raise HTTPException(
             status_code=502,
-            detail="AI query planning failed. Please check GEMINI_API_KEY and try again.",
+            detail=f"AI query planning failed{suffix}. Please check GEMINI_API_KEY and GEMINI_MODEL.",
         )
 
     logger.info(
