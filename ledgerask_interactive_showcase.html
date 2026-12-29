@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LedgerAsk — Interactive Product Showcase</title>
+
+  <!-- Google Fonts for all 3 white-label themes -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600&family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    /* =====================================================================
+       DESIGN TOKENS — Driven by CSS Variables for Instant White-Labeling
+       Default: "Archival Ledger"
+    ===================================================================== */
+    :root {
+      --brand-canvas: #F7F5F0;
+      --brand-surface: #FFFFFF;
+      --brand-border: #E5E0D8;
+      --brand-ink: #1C1917;
+      --brand-muted: #6B655D;
+      --brand-accent: #1F4E46;
+      --brand-accent-soft: rgba(31, 78, 70, 0.08);
+      --brand-clarify: #C2593F;
+      --brand-clarify-soft: rgba(194, 89, 63, 0.08);
+      --brand-sql-bg: #181C1A;
+      --brand-sql-ink: #E6EBE8;
+      --brand-sql-muted: #8B9A93;
+      --brand-sql-kw: #8CC5B6;
+      --brand-sql-str: #E3A387;
+
+      --font-display: 'Instrument Serif', Georgia, serif;
+      --font-body: 'IBM Plex Sans', -apple-system, sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: var(--brand-canvas);
+      color: var(--brand-ink);
+      font-family: var(--font-body);
+      margin: 0;
+      transition: background-color 0.25s ease, color 0.25s ease;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-display { font-family: var(--font-display); }
+    .font-body { font-family: var(--font-body); }
+    .font-mono-num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Hairline architectural cards */
+    .ledger-card {
+      background-color: var(--brand-surface);
+      border: 1px solid var(--brand-border);
+      transition: background-color 0.25s ease, border-color 0.25s ease, transform 0.2s ease;
+    }
+
+    .ledger-border { border-color: var(--brand-border); }
+    .text-ink { color: var(--brand-ink); }
+    .text-muted { color: var(--brand-muted); }
+    .text-accent { color: var(--brand-accent); }
+    .text-clarify { color: var(--brand-clarify); }
+    .bg-accent { background-color: var(--brand-accent); }
+    .bg-clarify { background-color: var(--brand-clarify); }
+    .bg-canvas { background-color: var(--brand-canvas); }
+    .bg-sql { background-color: var(--brand-sql-bg); }
+
+    /* Crisp micro-label */
+    .micro-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--brand-muted);
+    }
+
+    /* Navigation underline tab */
+    .nav-tab {
+      position: relative;
+      padding: 6px 2px;
+      font-size: 14px;
+      color: var(--brand-muted);
+      transition: color 0.2s ease;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .nav-tab:hover { color: var(--brand-ink); }
+    .nav-tab.active {
+      color: var(--brand-ink);
+      font-weight: 500;
+    }
+    .nav-tab.active::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -17px;
+      height: 2px;
+      background-color: var(--brand-accent);
+    }
+
+    /* Subtle fade-up animation for screen transitions */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up {
+      animation: fadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Smooth accordion reveal for Clarification Card */
+    .clarify-panel {
+      background-color: var(--brand-surface);
+      border: 1px solid var(--brand-clarify);
+      border-left-width: 3px;
+      animation: fadeUp 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Option pill button */
+    .option-pill {
+      border: 1px solid var(--brand-border);
+      background-color: var(--brand-canvas);
+      color: var(--brand-ink);
+      transition: all 0.18s ease;
+    }
+    .option-pill:hover {
+      border-color: var(--brand-clarify);
+      background-color: var(--brand-clarify-soft);
+      color: var(--brand-ink);
+    }
+    .option-pill.selected {
+      border-color: var(--brand-accent);
+      background-color: var(--brand-accent);
+      color: #FFFFFF;
+    }
+
+    /* Animated bar chart column */
+    .chart-bar-fill {
+      background-color: var(--brand-accent);
+      transition: height 0.6s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease;
+    }
+
+    /* Slide-over SQL Inspector Drawer */
+    .sql-drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(28, 25, 23, 0.32);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      z-index: 40;
+    }
+    .sql-drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .sql-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      max-width: 520px;
+      background-color: var(--brand-sql-bg);
+      color: var(--brand-sql-ink);
+      transform: translateX(100%);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      border-left: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .sql-drawer.open {
+      transform: translateX(0);
+    }
+
+    /* Subtle dot indicator (replaces flashy AI icons) */
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--brand-border); border-radius: 4px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- =====================================================================
+       TOP NAVIGATION BAR (Minimalist Chrome)
+  ===================================================================== -->
+  <header class="sticky top-0 z-30 border-b ledger-border" style="background-color: var(--brand-canvas);">
+    <div class="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between gap-4">
+      <!-- Brand Logo (Inline SVG Monogram "LA" on Drafting Grid) -->
+      <button onclick="navigate('overview')" class="flex items-center gap-3 text-left focus:outline-none">
+        <svg width="32" height="32" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="LedgerAsk Monogram">
+          <!-- Drafting Grid Lines -->
+          <line x1="6" y1="3" x2="6" y2="33" stroke="currentColor" stroke-opacity="0.18" stroke-width="0.75"/>
+          <line x1="18" y1="3" x2="18" y2="33" stroke="currentColor" stroke-opacity="0.18" stroke-width="0.75"/>
+          <line x1="30" y1="3" x2="30" y2="33" stroke="currentColor" stroke-opacity="0.18" stroke-width="0.75"/>
+          <line x1="3" y1="9" x2="33" y2="9" stroke="currentColor" stroke-opacity="0.18" stroke-width="0.75"/>
+          <line x1="3" y1="27" x2="33" y2="27" stroke="currentColor" stroke-opacity="0.18" stroke-width="0.75"/>
+          <!-- L Stroke in Primary Accent -->
+          <path d="M9 9V26.5H19" stroke="var(--brand-accent)" stroke-width="2.2" stroke-linecap="square"/>
+          <!-- A Stroke in Primary Accent -->
+          <path d="M18.5 26.5L23.5 9L28.5 26.5" stroke="var(--brand-accent)" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"/>
+          <!-- Terracotta Crossbar (Ambiguity/Clarification Accent) -->
+          <line x1="20" y1="20.5" x2="27" y2="20.5" stroke="var(--brand-clarify)" stroke-width="2.2"/>
+          <circle cx="14" cy="14" r="1.6" fill="var(--brand-clarify)"/>
+        </svg>
+        <span id="header-brand-name" class="font-display text-2xl tracking-tight text-ink leading-none">LedgerAsk</span>
+      </button>
+
+      <!-- Desktop Navigation Tabs (Text Only, No Icons) -->
+      <nav class="hidden md:flex items-center gap-7" aria-label="Primary Navigation">
+        <button class="nav-tab active" data-screen="overview" onclick="navigate('overview')">Overview</button>
+        <button class="nav-tab" data-screen="workspace" onclick="navigate('workspace')">Workspace</button>
+        <button class="nav-tab" data-screen="schema" onclick="navigate('schema')">Schema &amp; History</button>
+        <button class="nav-tab" data-screen="whitelabel" onclick="navigate('whitelabel')">White-Label</button>
+      </nav>
+
+      <!-- Right Action: Theme Quick-Indicator -->
+      <div class="flex items-center gap-3">
+        <button onclick="navigate('whitelabel')" class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-md border ledger-border text-xs font-mono-num text-muted hover:text-ink transition-colors" style="background-color: var(--brand-surface);">
+          <span class="status-dot" style="background-color: var(--brand-accent);"></span>
+          <span id="active-theme-label">Archival Ledger</span>
+        </button>
+        <button onclick="navigate('workspace')" class="px-3.5 py-1.5 rounded-md text-xs font-medium text-white transition-opacity hover:opacity-90" style="background-color: var(--brand-accent);">
+          Open Workspace
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Navigation Strip -->
+    <div class="md:hidden border-t ledger-border px-4 py-2 flex items-center gap-2 overflow-x-auto">
+      <button onclick="navigate('overview')" class="mobile-pill px-3 py-1 rounded text-xs font-medium whitespace-nowrap" data-screen="overview">Overview</button>
+      <button onclick="navigate('workspace')" class="mobile-pill px-3 py-1 rounded text-xs font-medium whitespace-nowrap" data-screen="workspace">Workspace</button>
+      <button onclick="navigate('schema')" class="mobile-pill px-3 py-1 rounded text-xs font-medium whitespace-nowrap" data-screen="schema">Schema</button>
+      <button onclick="navigate('whitelabel')" class="mobile-pill px-3 py-1 rounded text-xs font-medium whitespace-nowrap" data-screen="whitelabel">White-Label</button>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       MAIN CONTENT AREA
+  ===================================================================== -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-5 py-10 md:py-14">
+
+    <!-- -------------------------------------------------------------------
+         SCREEN 1: LANDING / EDITORIAL OVERVIEW
+    ------------------------------------------------------------------- -->
+    <section id="screen-overview" class="screen-view animate-fade-up">
+      <div class="max-w-3xl">
+        <div class="micro-label mb-4 flex items-center gap-2">
+          <span class="status-dot" style="background-color: var(--brand-accent);"></span>
+          <span>PostgreSQL Analytics &middot; Human-in-the-Loop</span>
+        </div>
+
+        <h1 class="font-display text-5xl sm:text-6xl md:text-7xl leading-[1.03] tracking-tight text-ink mb-6">
+          Ask your data in plain English.<br />
+          <span class="italic" style="color: var(--brand-accent);">Clarified</span> before queried.
+        </h1>
+
+        <p class="text-base sm:text-lg text-muted leading-relaxed max-w-xl mb-9">
+          Most text-to-SQL tools guess what you mean by &ldquo;best,&rdquo; &ldquo;top,&rdquo; or &ldquo;active&rdquo; and return a confident wrong number. <span id="hero-brand-copy">LedgerAsk</span> pauses to ask first, then executes a verified, read-only PostgreSQL query.
+        </p>
+
+        <!-- Hero Live Prompt Bar (Jumps straight into Workspace) -->
+        <form onsubmit="handleHeroSubmit(event)" class="ledger-card rounded-lg p-2 flex items-center gap-2 max-w-2xl mb-4">
+          <input
+            id="hero-input"
+            type="text"
+            placeholder="Try: Who was the best customer last month?"
+            class="flex-1 bg-transparent px-3 py-2.5 text-sm sm:text-base text-ink placeholder:text-muted focus:outline-none"
+          />
+          <button type="submit" class="px-4 py-2.5 rounded-md text-white text-sm font-medium inline-flex items-center gap-2 hover:opacity-90 transition-opacity shrink-0" style="background-color: var(--brand-accent);">
+            <span>Ask</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+        </form>
+
+        <!-- Clean Text-Only Starter Prompts -->
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="micro-label mr-1">Try:</span>
+          <button onclick="jumpToPrompt('Who was the best customer last month?')" class="px-3 py-1.5 rounded-md border ledger-border text-ink hover:border-stone-400 transition-colors" style="background-color: var(--brand-surface);">
+            Who was the best customer last month?
+          </button>
+          <button onclick="jumpToPrompt('Total revenue this quarter')" class="px-3 py-1.5 rounded-md border ledger-border text-ink hover:border-stone-400 transition-colors" style="background-color: var(--brand-surface);">
+            Total revenue this quarter
+          </button>
+          <button onclick="jumpToPrompt('How many customers signed up?')" class="px-3 py-1.5 rounded-md border ledger-border text-ink hover:border-stone-400 transition-colors" style="background-color: var(--brand-surface);">
+            How many customers signed up?
+          </button>
+        </div>
+      </div>
+
+      <!-- 3-Step Visual Flow: Ask -> Clarify -> Verify & Query -->
+      <div class="mt-16 pt-10 border-t ledger-border">
+        <div class="micro-label mb-6">How the pipeline works</div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <!-- Step 1 -->
+          <div class="ledger-card rounded-lg p-6 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between mb-4">
+                <span class="font-mono-num text-xs text-muted">01</span>
+                <span class="micro-label">Ask</span>
+              </div>
+              <h3 class="font-display text-2xl text-ink mb-2">Plain-English Intent</h3>
+              <p class="text-sm text-muted leading-relaxed">
+                Users type natural questions without knowing table names, joins, or SQL syntax.
+              </p>
+            </div>
+            <div class="mt-6 pt-4 border-t ledger-border font-mono-num text-xs text-ink">
+              &ldquo;Who was the best customer last month?&rdquo;
+            </div>
+          </div>
+
+          <!-- Step 2 -->
+          <div class="ledger-card rounded-lg p-6 flex flex-col justify-between" style="border-top: 3px solid var(--brand-clarify);">
+            <div>
+              <div class="flex items-center justify-between mb-4">
+                <span class="font-mono-num text-xs text-clarify">02</span>
+                <span class="micro-label" style="color: var(--brand-clarify);">Clarify</span>
+              </div>
+              <h3 class="font-display text-2xl text-ink mb-2">Ambiguity Guardrail</h3>
+              <p class="text-sm text-muted leading-relaxed">
+                Gemini + Pydantic detect vague metrics and present clean, schema-backed choices before querying.
+              </p>
+            </div>
+            <div class="mt-6 pt-4 border-t ledger-border flex flex-wrap gap-1.5">
+              <span class="px-2 py-1 rounded text-[11px] font-mono-num border ledger-border">Total Revenue</span>
+              <span class="px-2 py-1 rounded text-[11px] font-mono-num border ledger-border">Order Count</span>
+              <span class="px-2 py-1 rounded text-[11px] font-mono-num border ledger-border">Repeat Visits</span>
+            </div>
+          </div>
+
+          <!-- Step 3 -->
+          <div class="ledger-card rounded-lg p-6 flex flex-col justify-between" style="border-top: 3px solid var(--brand-accent);">
+            <div>
+              <div class="flex items-center justify-between mb-4">
+                <span class="font-mono-num text-xs text-accent">03</span>
+                <span class="micro-label" style="color: var(--brand-accent);">Verify &amp; Query</span>
+              </div>
+              <h3 class="font-display text-2xl text-ink mb-2">Read-Only PostgreSQL</h3>
+              <p class="text-sm text-muted leading-relaxed">
+                Every query is validated as read-only <code class="font-mono-num text-xs">SELECT</code>, isolated via Row-Level Security, and inspectable.
+              </p>
+            </div>
+            <div class="mt-6 pt-4 border-t ledger-border flex items-center gap-2 font-mono-num text-xs text-accent">
+              <span class="status-dot" style="background-color: var(--brand-accent);"></span>
+              <span>SELECT verified &middot; RLS active</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Architecture Strip -->
+      <div class="mt-10 ledger-card rounded-lg px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+        <span class="micro-label">Core Stack</span>
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2 font-mono-num text-ink">
+          <span>Python &middot; FastAPI</span>
+          <span>PostgreSQL &middot; RLS</span>
+          <span>Pydantic Structured Outputs</span>
+          <span>Gemini API</span>
+          <span>React &middot; Tailwind</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- -------------------------------------------------------------------
+         SCREEN 2 & 3: LIVE WORKSPACE (AMBIGUITY + RESULTS + SQL DRAWER)
+    ------------------------------------------------------------------- -->
+    <section id="screen-workspace" class="screen-view hidden animate-fade-up">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+        <div>
+          <div class="micro-label mb-1">Interactive Workspace</div>
+          <h2 class="font-display text-3xl sm:text-4xl text-ink">Query your ledger</h2>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-mono-num text-muted">
+          <span class="status-dot" style="background-color: var(--brand-accent);"></span>
+          <span>Read-only role &middot; Tenant: Acme Retail</span>
+        </div>
+      </div>
+
+      <!-- Search-First Input Bar -->
+      <form onsubmit="handleWorkspaceSubmit(event)" class="ledger-card rounded-lg p-2 flex items-center gap-2 mb-3">
+        <input
+          id="workspace-input"
+          type="text"
+          placeholder="Ask a question in plain English..."
+          class="flex-1 bg-transparent px-3 py-2.5 text-sm sm:text-base text-ink placeholder:text-muted focus:outline-none"
+        />
+        <button type="submit" class="px-4 py-2.5 rounded-md text-white text-sm font-medium inline-flex items-center gap-2 hover:opacity-90 transition-opacity shrink-0" style="background-color: var(--brand-accent);">
+          <span>Run</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg>
+        </button>
+      </form>
+
+      <!-- Clickable Starter Prompts -->
+      <div class="flex flex-wrap items-center gap-2 mb-8 text-xs">
+        <span class="micro-label mr-1">Starters:</span>
+        <button onclick="runPrompt('Who was the best customer last month?')" class="px-3 py-1.5 rounded-md border ledger-border text-ink hover:border-stone-400 transition-colors" style="background-color: var(--brand-surface);">
+          Who was the best customer last month?
+        </button>
+        <button onclick="runPrompt('Total revenue this quarter')" class="px-3 py-1.5 rounded-md border ledger-border text-ink hover:border-stone-400 transition-colors" style="background-color: var(--brand-surface);">
+          Total revenue this quarter
+        </button>
+        <button onclick="runPrompt('How many customers signed up?')" class="px-3 py-1.5 rounded-md border ledger-border text-ink hover:border-stone-400 transition-colors" style="background-color: var(--brand-surface);">
+          How many customers signed up?
+        </button>
+      </div>
+
+      <!-- Idle State -->
+      <div id="workspace-idle" class="ledger-card rounded-lg p-12 text-center">
+        <div class="micro-label mb-2">Ready to query</div>
+        <p class="font-display text-2xl text-ink mb-2">Pick a starter question above to test ambiguity detection.</p>
+        <p class="text-sm text-muted max-w-md mx-auto">
+          Try <span class="text-ink font-medium">&ldquo;Who was the best customer last month?&rdquo;</span> to watch the terracotta clarification card pause before writing SQL.
+        </p>
+      </div>
+
+      <!-- Clarification Card (Ambiguity Detection) -->
+      <div id="clarification-card" class="hidden clarify-panel rounded-lg p-6 mb-6">
+        <div class="flex items-start justify-between gap-4 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="status-dot" style="background-color: var(--brand-clarify);"></span>
+            <span class="micro-label" style="color: var(--brand-clarify);">Clarification Required &middot; Ambiguous Metric</span>
+          </div>
+          <button onclick="dismissClarification()" class="text-muted hover:text-ink transition-colors" aria-label="Close clarification">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+
+        <h3 id="clarify-question" class="font-display text-2xl sm:text-3xl text-ink mb-2">
+          What do you mean by &ldquo;best customer&rdquo;?
+        </h3>
+        <p class="text-sm text-muted mb-5">
+          Your database tracks spend, orders, and repeat store visits. Choose one metric so the generated SQL reflects exactly what you need.
+        </p>
+
+        <!-- Text-Only Option Pills -->
+        <div id="clarify-options" class="flex flex-wrap gap-2.5 mb-5">
+          <button onclick="selectClarification('Total Revenue')" class="option-pill px-4 py-2 rounded-md text-sm font-medium">
+            Total Revenue
+          </button>
+          <button onclick="selectClarification('Order Count')" class="option-pill px-4 py-2 rounded-md text-sm font-medium">
+            Order Count
+          </button>
+          <button onclick="selectClarification('Repeat Visits')" class="option-pill px-4 py-2 rounded-md text-sm font-medium">
+            Repeat Visits
+          </button>
+        </div>
+
+        <!-- Tiny "Other" Custom Metric Input -->
+        <form onsubmit="handleCustomClarification(event)" class="flex items-center gap-2 max-w-sm pt-4 border-t ledger-border">
+          <input
+            id="clarify-other-input"
+            type="text"
+            placeholder="Other metric (e.g., avg order value)..."
+            class="flex-1 bg-transparent text-xs text-ink placeholder:text-muted focus:outline-none py-1.5"
+          />
+          <button type="submit" class="px-3 py-1.5 rounded border ledger-border text-xs font-mono-num text-ink hover:border-stone-500 transition-colors">
+            Apply
+          </button>
+        </form>
+      </div>
+
+      <!-- Results View (Screen 3) -->
+      <div id="results-panel" class="hidden space-y-6 animate-fade-up">
+        <!-- Result Header & Toolbar -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="status-dot" style="background-color: var(--brand-accent);"></span>
+              <span class="micro-label" style="color: var(--brand-accent);">Read-only SELECT verified &middot; RLS isolated</span>
+            </div>
+            <h3 id="result-title" class="font-display text-3xl text-ink">Top Customers by Total Revenue</h3>
+            <p id="result-subtitle" class="text-sm text-muted mt-0.5">Last calendar month &middot; Completed orders only</p>
+          </div>
+          <div class="flex items-center gap-2.5 shrink-0">
+            <button onclick="exportCSV()" class="px-3.5 py-2 rounded-md border ledger-border text-xs font-medium text-ink inline-flex items-center gap-1.5 hover:border-stone-400 transition-colors" style="background-color: var(--brand-surface);">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Export CSV</span>
+            </button>
+            <button onclick="openSqlDrawer()" class="px-3.5 py-2 rounded-md text-xs font-mono-num text-white inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity" style="background-color: var(--brand-sql-bg);">
+              <span>Show SQL</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- KPI Summary Cards -->
+        <div id="kpi-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <!-- Populated dynamically by JS -->
+        </div>
+
+        <!-- Animated Bar Chart -->
+        <div class="ledger-card rounded-lg p-6">
+          <div class="flex items-center justify-between mb-6">
+            <span id="chart-label" class="micro-label">Distribution</span>
+            <span id="chart-meta" class="font-mono-num text-xs text-muted">5 records</span>
+          </div>
+          <div id="bar-chart" class="h-52 flex items-end justify-between gap-3 sm:gap-6 px-2">
+            <!-- Populated dynamically by JS -->
+          </div>
+        </div>
+
+        <!-- Crisp Data Table -->
+        <div class="ledger-card rounded-lg overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead id="result-table-head" class="border-b ledger-border" style="background-color: var(--brand-canvas);">
+                <!-- Populated dynamically by JS -->
+              </thead>
+              <tbody id="result-table-body" class="divide-y ledger-border text-sm">
+                <!-- Populated dynamically by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- -------------------------------------------------------------------
+         SCREEN 4: SCHEMA EXPLORER & QUERY HISTORY
+    ------------------------------------------------------------------- -->
+    <section id="screen-schema" class="screen-view hidden animate-fade-up">
+      <div class="mb-8">
+        <div class="micro-label mb-1">Database Context</div>
+        <h2 class="font-display text-3xl sm:text-4xl text-ink">Schema Explorer &amp; History</h2>
+        <p class="text-sm text-muted mt-1">Tables exposed to the Gemini prompt context. All queries run against a read-only role with Row-Level Security enabled.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Collapsible Schema Tables -->
+        <div class="lg:col-span-7 space-y-3" id="schema-accordion">
+          <!-- Populated dynamically by JS -->
+        </div>
+
+        <!-- Recent Query History -->
+        <div class="lg:col-span-5">
+          <div class="ledger-card rounded-lg overflow-hidden">
+            <div class="px-5 py-3.5 border-b ledger-border flex items-center justify-between">
+              <span class="micro-label">Recent Queries</span>
+              <span class="font-mono-num text-[11px] text-muted">Click to reload</span>
+            </div>
+            <div id="history-list" class="divide-y ledger-border">
+              <!-- Populated dynamically by JS -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- -------------------------------------------------------------------
+         SCREEN 5: WHITE-LABEL & DESIGN SYSTEM (MULTI-TENANT DEMO)
+    ------------------------------------------------------------------- -->
+    <section id="screen-whitelabel" class="screen-view hidden animate-fade-up">
+      <div class="mb-8">
+        <div class="micro-label mb-1">Multi-Tenant Architecture</div>
+        <h2 class="font-display text-3xl sm:text-4xl text-ink">White-Label &amp; Design System</h2>
+        <p class="text-sm text-muted mt-1 max-w-2xl">
+          One codebase, one PostgreSQL database, multiple client brands. Switch themes below to update every CSS variable and font token across the entire app in real time.
+        </p>
+      </div>
+
+      <!-- Live Theme Switcher -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-10">
+        <!-- Theme 1 -->
+        <button onclick="applyTheme('archival')" id="theme-card-archival" class="ledger-card rounded-lg p-5 text-left transition-all">
+          <div class="flex items-center justify-between mb-3">
+            <span class="micro-label">Preset 01</span>
+            <div class="flex gap-1">
+              <span class="w-3.5 h-3.5 rounded-full border border-black/10" style="background:#F7F5F0"></span>
+              <span class="w-3.5 h-3.5 rounded-full" style="background:#1F4E46"></span>
+              <span class="w-3.5 h-3.5 rounded-full" style="background:#C2593F"></span>
+            </div>
+          </div>
+          <div class="text-2xl text-ink mb-1" style="font-family: 'Instrument Serif', serif;">Archival Ledger</div>
+          <p class="text-xs text-muted">Warm paper, deep forest green, terracotta. Instrument Serif &amp; IBM Plex Sans.</p>
+        </button>
+
+        <!-- Theme 2 -->
+        <button onclick="applyTheme('blueprint')" id="theme-card-blueprint" class="ledger-card rounded-lg p-5 text-left transition-all">
+          <div class="flex items-center justify-between mb-3">
+            <span class="micro-label">Preset 02</span>
+            <div class="flex gap-1">
+              <span class="w-3.5 h-3.5 rounded-full border border-black/10" style="background:#F3F5F7"></span>
+              <span class="w-3.5 h-3.5 rounded-full" style="background:#1B4D89"></span>
+              <span class="w-3.5 h-3.5 rounded-full" style="background:#D97706"></span>
+            </div>
+          </div>
+          <div class="text-xl font-medium text-ink mb-1" style="font-family: 'Space Grotesk', sans-serif;">Swiss Blueprint</div>
+          <p class="text-xs text-muted">Cool mist gray, cobalt blue, industrial amber. Space Grotesk &amp; Plus Jakarta Sans.</p>
+        </button>
+
+        <!-- Theme 3 -->
+        <button onclick="applyTheme('espresso')" id="theme-card-espresso" class="ledger-card rounded-lg p-5 text-left transition-all">
+          <div class="flex items-center justify-between mb-3">
+            <span class="micro-label">Preset 03</span>
+            <div class="flex gap-1">
+              <span class="w-3.5 h-3.5 rounded-full border border-white/20" style="background:#141210"></span>
+              <span class="w-3.5 h-3.5 rounded-full" style="background:#C89D66"></span>
+              <span class="w-3.5 h-3.5 rounded-full" style="background:#7B9E89"></span>
+            </div>
+          </div>
+          <div class="text-2xl text-ink mb-1" style="font-family: 'Newsreader', serif;">Espresso &amp; Brass</div>
+          <p class="text-xs text-muted">Matte espresso dark mode, brushed brass, muted sage. Newsreader &amp; IBM Plex Sans.</p>
+        </button>
+      </div>
+
+      <!-- Multi-Tenant Preview Cards (Same DB + RLS) -->
+      <div class="mb-10">
+        <div class="micro-label mb-4">Single Deployment &middot; 3 Isolated Tenants (PostgreSQL RLS)</div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="ledger-card rounded-lg p-5">
+            <div class="flex items-center justify-between mb-3">
+              <span class="font-mono-num text-[11px] text-muted">acme.ledgerask.com</span>
+              <span class="status-dot" style="background:#1F4E46"></span>
+            </div>
+            <div class="text-lg font-medium text-ink mb-1">Acme Retail</div>
+            <div class="text-xs text-muted mb-3">Theme: Archival Ledger</div>
+            <div class="pt-3 border-t ledger-border font-mono-num text-[11px] text-muted">
+              tenant_id: 8f1a...c402
+            </div>
+          </div>
+
+          <div class="ledger-card rounded-lg p-5">
+            <div class="flex items-center justify-between mb-3">
+              <span class="font-mono-num text-[11px] text-muted">northstar.ledgerask.com</span>
+              <span class="status-dot" style="background:#1B4D89"></span>
+            </div>
+            <div class="text-lg font-medium text-ink mb-1">Northstar Logistics</div>
+            <div class="text-xs text-muted mb-3">Theme: Swiss Blueprint</div>
+            <div class="pt-3 border-t ledger-border font-mono-num text-[11px] text-muted">
+              tenant_id: 3b9e...7d18
+            </div>
+          </div>
+
+          <div class="ledger-card rounded-lg p-5">
+            <div class="flex items-center justify-between mb-3">
+              <span class="font-mono-num text-[11px] text-muted">kestrel.ledgerask.com</span>
+              <span class="status-dot" style="background:#C89D66"></span>
+            </div>
+            <div class="text-lg font-medium text-ink mb-1">Kestrel Capital</div>
+            <div class="text-xs text-muted mb-3">Theme: Espresso &amp; Brass</div>
+            <div class="pt-3 border-t ledger-border font-mono-num text-[11px] text-muted">
+              tenant_id: a21d...9e54
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Color Token Swatches & Typography Specimens -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="ledger-card rounded-lg p-6">
+          <div class="micro-label mb-4">Active Color Tokens</div>
+          <div id="token-swatches" class="grid grid-cols-2 gap-3">
+            <!-- Populated dynamically by JS -->
+          </div>
+        </div>
+
+        <div class="ledger-card rounded-lg p-6 flex flex-col justify-between gap-5">
+          <div>
+            <div class="micro-label mb-4">Active Typography Specimens</div>
+            <div class="space-y-4">
+              <div>
+                <div class="micro-label mb-1">Display Heading</div>
+                <div id="specimen-display" class="font-display text-3xl text-ink">Clarified before queried.</div>
+              </div>
+              <div class="pt-3 border-t ledger-border">
+                <div class="micro-label mb-1">UI &amp; Body Copy</div>
+                <div id="specimen-body" class="font-body text-sm text-ink">Clean, engineered sans-serif for tables, metadata, and structured disambiguation cards.</div>
+              </div>
+              <div class="pt-3 border-t ledger-border">
+                <div class="micro-label mb-1">SQL &amp; Tabular Numbers</div>
+                <div class="font-mono-num text-sm text-ink">SELECT total_amount FROM orders — $148,920.50</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- =====================================================================
+       SLIDE-OVER SQL INSPECTOR DRAWER
+  ===================================================================== -->
+  <div id="sql-backdrop" class="sql-drawer-backdrop" onclick="closeSqlDrawer()"></div>
+  <aside id="sql-drawer" class="sql-drawer" aria-label="SQL Inspector Drawer">
+    <div class="px-6 py-5 border-b border-white/10 flex items-center justify-between">
+      <div>
+        <div class="font-mono-num text-[11px] uppercase tracking-widest" style="color: var(--brand-sql-muted);">SQL Inspector</div>
+        <div class="text-sm font-medium mt-0.5">Executed PostgreSQL Query</div>
+      </div>
+      <button onclick="closeSqlDrawer()" class="p-1.5 rounded hover:bg-white/10 transition-colors" aria-label="Close SQL drawer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <!-- Execution Metadata -->
+    <div class="px-6 py-3.5 border-b border-white/10 flex items-center justify-between text-xs font-mono-num" style="color: var(--brand-sql-muted);">
+      <span id="sql-meta-time">Execution: 14 ms</span>
+      <span id="sql-meta-rows">Rows: 5</span>
+      <span style="color: var(--brand-sql-kw);">SELECT verified</span>
+    </div>
+
+    <!-- Formatted SQL Code -->
+    <div class="flex-1 p-6 overflow-auto">
+      <pre id="sql-code-block" class="font-mono-num text-xs sm:text-sm leading-relaxed whitespace-pre-wrap"></pre>
+      <div class="mt-6 pt-4 border-t border-white/10 text-xs font-mono-num space-y-1.5" style="color: var(--brand-sql-muted);">
+        <div>-- Transaction-local Row-Level Security applied:</div>
+        <div style="color: var(--brand-sql-kw);">SELECT set_config('app.tenant_id', '8f1a...c402', true);</div>
+      </div>
+    </div>
+
+    <!-- Drawer Footer -->
+    <div class="px-6 py-4 border-t border-white/10 flex items-center justify-between">
+      <span id="copy-feedback" class="font-mono-num text-xs" style="color: var(--brand-sql-kw);"></span>
+      <button onclick="copySql()" class="px-4 py-2 rounded-md border border-white/20 text-xs font-mono-num inline-flex items-center gap-2 hover:bg-white/10 transition-colors">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span>Copy SQL</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Minimal Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 px-4 py-2.5 rounded-md text-xs font-mono-num text-white opacity-0 pointer-events-none transition-opacity z-50" style="background-color: var(--brand-ink);"></div>
+
+  <script>
+    /* =====================================================================
+       DATA: Mock Queries, Results, Schema & Themes
+    ===================================================================== */
+    const QUERY_DATASETS = {
+      best_revenue: {
+        title: "Top Customers by Total Revenue",
+        subtitle: "Last calendar month · Completed orders only (clarified metric: Total Revenue)",
+        chartLabel: "Total Spend ($ USD)",
+        execTime: "14 ms",
+        kpis: [
+          { label: "Top Customer", value: "Maya Patel" },
+          { label: "Top Spend", value: "$12,480.00" },
+          { label: "Share of Top 5", value: "31.4%" }
+        ],
+        columns: ["Customer", "City", "Orders", "Total Revenue"],
+        rows: [
+          ["Maya Patel", "Austin", "9", "$12,480.00"],
+          ["Daniel Brooks", "Chicago", "7", "$9,640.00"],
+          ["Sana Tariq", "Seattle", "6", "$7,920.00"],
+          ["Liam O'Connor", "Boston", "5", "$5,410.00"],
+          ["Nadia Chen", "Denver", "4", "$4,280.00"]
+        ],
+        bars: [
+          { label: "Maya P.", val: 12480, display: "$12.5k" },
+          { label: "Daniel B.", val: 9640, display: "$9.6k" },
+          { label: "Sana T.", val: 7920, display: "$7.9k" },
+          { label: "Liam O.", val: 5410, display: "$5.4k" },
+          { label: "Nadia C.", val: 4280, display: "$4.3k" }
+        ],
+        sql: `SELECT
+  c.full_name AS customer,
+  c.city,
+  COUNT(o.order_id) AS orders,
+  SUM(o.total_amount) AS total_revenue
+FROM customers c
+JOIN orders o ON o.customer_id = c.customer_id
+WHERE o.status = 'completed'
+  AND o.order_date >= DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')
+  AND o.order_date <  DATE_TRUNC('month', CURRENT_DATE)
+GROUP BY c.customer_id, c.full_name, c.city
+ORDER BY total_revenue DESC
+LIMIT 5;`
+      },
+      best_orders: {
+        title: "Top Customers by Order Count",
+        subtitle: "Last calendar month · Completed orders only (clarified metric: Order Count)",
+        chartLabel: "Completed Orders",
+        execTime: "11 ms",
+        kpis: [
+          { label: "Most Frequent Buyer", value: "Omar Farooq" },
+          { label: "Highest Orders", value: "14 orders" },
+          { label: "Avg Orders (Top 5)", value: "10.2" }
+        ],
+        columns: ["Customer", "City", "Orders", "Total Revenue"],
+        rows: [
+          ["Omar Farooq", "New York", "14", "$6,890.00"],
+          ["Hannah Kim", "Portland", "12", "$5,120.00"],
+          ["Maya Patel", "Austin", "9", "$12,480.00"],
+          ["Mateo Silva", "Miami", "8", "$3,740.00"],
+          ["Claire Bennett", "Atlanta", "8", "$4,190.00"]
+        ],
+        bars: [
+          { label: "Omar F.", val: 14, display: "14" },
+          { label: "Hannah K.", val: 12, display: "12" },
+          { label: "Maya P.", val: 9, display: "9" },
+          { label: "Mateo S.", val: 8, display: "8" },
+          { label: "Claire B.", val: 8, display: "8" }
+        ],
+        sql: `SELECT
+  c.full_name AS customer,
+  c.city,
+  COUNT(o.order_id) AS order_count,
+  SUM(o.total_amount) AS total_revenue
+FROM customers c
+JOIN orders o ON o.customer_id = c.customer_id
+WHERE o.status = 'completed'
+  AND o.order_date >= DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')
+  AND o.order_date <  DATE_TRUNC('month', CURRENT_DATE)
+GROUP BY c.customer_id, c.full_name, c.city
+ORDER BY order_count DESC
+LIMIT 5;`
+      },
+      best_visits: {
+        title: "Top Customers by Repeat Visits",
+        subtitle: "Last calendar month · Distinct sessions logged (clarified metric: Repeat Visits)",
+        chartLabel: "Store / Site Visits",
+        execTime: "9 ms",
+        kpis: [
+          { label: "Most Frequent Visitor", value: "Elena Rostova" },
+          { label: "Total Visits", value: "28 visits" },
+          { label: "Avg Visits (Top 5)", value: "22.4" }
+        ],
+        columns: ["Customer", "City", "Visits", "Last Visit"],
+        rows: [
+          ["Elena Rostova", "San Francisco", "28", "2 days ago"],
+          ["Omar Farooq", "New York", "25", "1 day ago"],
+          ["Priya Nair", "Chicago", "22", "4 days ago"],
+          ["Jonas Lind", "Seattle", "19", "3 days ago"],
+          ["Hannah Kim", "Portland", "18", "5 days ago"]
+        ],
+        bars: [
+          { label: "Elena R.", val: 28, display: "28" },
+          { label: "Omar F.", val: 25, display: "25" },
+          { label: "Priya N.", val: 22, display: "22" },
+          { label: "Jonas L.", val: 19, display: "19" },
+          { label: "Hannah K.", val: 18, display: "18" }
+        ],
+        sql: `SELECT
+  c.full_name AS customer,
+  c.city,
+  COUNT(v.visit_id) AS repeat_visits,
+  MAX(v.visited_at)::date AS last_visit
+FROM customers c
+JOIN visits v ON v.customer_id = c.customer_id
+WHERE v.visited_at >= DATE_TRUNC('month', CURRENT_DATE - INTERVAL '1 month')
+  AND v.visited_at <  DATE_TRUNC('month', CURRENT_DATE)
+GROUP BY c.customer_id, c.full_name, c.city
+ORDER BY repeat_visits DESC
+LIMIT 5;`
+      },
+      quarter_revenue: {
+        title: "Total Revenue This Quarter",
+        subtitle: "Direct unambiguous query · Completed orders grouped by category",
+        chartLabel: "Revenue by Category ($ USD)",
+        execTime: "12 ms",
+        kpis: [
+          { label: "Quarterly Revenue", value: "$148,920.50" },
+          { label: "Completed Orders", value: "1,284" },
+          { label: "Average Order Value", value: "$115.98" }
+        ],
+        columns: ["Category", "Orders", "Units Sold", "Revenue"],
+        rows: [
+          ["Outerwear", "342", "410", "$54,120.00"],
+          ["Leather Goods", "218", "245", "$38,450.50"],
+          ["Footwear", "290", "312", "$31,200.00"],
+          ["Accessories", "434", "618", "$25,150.00"]
+        ],
+        bars: [
+          { label: "Outerwear", val: 54120, display: "$54.1k" },
+          { label: "Leather", val: 38450, display: "$38.5k" },
+          { label: "Footwear", val: 31200, display: "$31.2k" },
+          { label: "Accessories", val: 25150, display: "$25.2k" }
+        ],
+        sql: `SELECT
+  p.category,
+  COUNT(o.order_id) AS orders,
+  SUM(o.quantity) AS units_sold,
+  SUM(o.total_amount) AS revenue
+FROM orders o
+JOIN products p ON p.product_id = o.product_id
+WHERE o.status = 'completed'
+  AND o.order_date >= DATE_TRUNC('quarter', CURRENT_DATE)
+GROUP BY p.category
+ORDER BY revenue DESC;`
+      },
+      signups: {
+        title: "Customer Signups Overview",
+        subtitle: "Direct unambiguous query · New accounts by month",
+        chartLabel: "New Customers",
+        execTime: "8 ms",
+        kpis: [
+          { label: "Total Signups (YTD)", value: "1,842" },
+          { label: "This Month", value: "318" },
+          { label: "MoM Growth", value: "+14.2%" }
+        ],
+        columns: ["Month", "New Signups", "Active Buyers", "Conversion"],
+        rows: [
+          ["December", "318", "142", "44.7%"],
+          ["November", "278", "119", "42.8%"],
+          ["October", "254", "105", "41.3%"],
+          ["September", "231", "94", "40.7%"],
+          ["August", "198", "79", "39.9%"]
+        ],
+        bars: [
+          { label: "Aug", val: 198, display: "198" },
+          { label: "Sep", val: 231, display: "231" },
+          { label: "Oct", val: 254, display: "254" },
+          { label: "Nov", val: 278, display: "278" },
+          { label: "Dec", val: 318, display: "318" }
+        ],
+        sql: `SELECT
+  TO_CHAR(signup_date, 'Month') AS month,
+  COUNT(*) AS new_signups
+FROM customers
+WHERE signup_date >= CURRENT_DATE - INTERVAL '5 months'
+GROUP BY DATE_TRUNC('month', signup_date), month
+ORDER BY DATE_TRUNC('month', signup_date) DESC;`
+      }
+    };
+
+    const SCHEMA_TABLES = [
+      {
+        name: "customers",
+        desc: "Registered customer accounts scoped by tenant_id (RLS enabled).",
+        cols: [
+          ["customer_id", "SERIAL", "PK"],
+          ["tenant_id", "UUID", "FK · RLS"],
+          ["full_name", "VARCHAR(100)", "NOT NULL"],
+          ["email", "VARCHAR(120)", "UNIQUE"],
+          ["signup_date", "DATE", "NOT NULL"],
+          ["city", "VARCHAR(60)", "NULL"]
+        ]
+      },
+      {
+        name: "products",
+        desc: "Catalog items and services with unit pricing.",
+        cols: [
+          ["product_id", "SERIAL", "PK"],
+          ["tenant_id", "UUID", "FK · RLS"],
+          ["name", "VARCHAR(100)", "NOT NULL"],
+          ["category", "VARCHAR(60)", "NOT NULL"],
+          ["unit_price", "NUMERIC(10,2)", "NOT NULL"]
+        ]
+      },
+      {
+        name: "orders",
+        desc: "Completed, refunded, and cancelled purchase records.",
+        cols: [
+          ["order_id", "SERIAL", "PK"],
+          ["tenant_id", "UUID", "FK · RLS"],
+          ["customer_id", "INT", "FK -> customers"],
+          ["product_id", "INT", "FK -> products"],
+          ["quantity", "INT", "CHECK > 0"],
+          ["total_amount", "NUMERIC(10,2)", "NOT NULL"],
+          ["order_date", "TIMESTAMP", "NOT NULL"],
+          ["status", "VARCHAR(20)", "DEFAULT 'completed'"]
+        ]
+      },
+      {
+        name: "visits",
+        desc: "Customer repeat visit sessions used for engagement metrics.",
+        cols: [
+          ["visit_id", "SERIAL", "PK"],
+          ["tenant_id", "UUID", "FK · RLS"],
+          ["customer_id", "INT", "FK -> customers"],
+          ["visited_at", "TIMESTAMP", "NOT NULL"]
+        ]
+      },
+      {
+        name: "tenants",
+        desc: "White-label company configuration, branding, and theme tokens.",
+        cols: [
+          ["tenant_id", "UUID", "PK"],
+          ["slug", "VARCHAR(50)", "UNIQUE"],
+          ["name", "VARCHAR(100)", "NOT NULL"],
+          ["logo_url", "TEXT", "NULL"],
+          ["theme_json", "JSONB", "NOT NULL"]
+        ]
+      }
+    ];
+
+    const QUERY_HISTORY = [
+      { prompt: "Who was the best customer last month?", note: "Clarified → Total Revenue", key: "best_revenue", time: "2m ago" },
+      { prompt: "Total revenue this quarter", note: "Direct query · 4 rows", key: "quarter_revenue", time: "18m ago" },
+      { prompt: "How many customers signed up?", note: "Direct query · 5 rows", key: "signups", time: "1h ago" },
+      { prompt: "Who was the best customer last month?", note: "Clarified → Repeat Visits", key: "best_visits", time: "Yesterday" }
+    ];
+
+    const THEMES = {
+      archival: {
+        label: "Archival Ledger",
+        brand: "LedgerAsk",
+        displaySpec: "'Instrument Serif', Georgia, serif",
+        bodySpec: "'IBM Plex Sans', -apple-system, sans-serif",
+        vars: {
+          "--brand-canvas": "#F7F5F0",
+          "--brand-surface": "#FFFFFF",
+          "--brand-border": "#E5E0D8",
+          "--brand-ink": "#1C1917",
+          "--brand-muted": "#6B655D",
+          "--brand-accent": "#1F4E46",
+          "--brand-accent-soft": "rgba(31, 78, 70, 0.08)",
+          "--brand-clarify": "#C2593F",
+          "--brand-clarify-soft": "rgba(194, 89, 63, 0.08)",
+          "--brand-sql-bg": "#181C1A",
+          "--font-display": "'Instrument Serif', Georgia, serif",
+          "--font-body": "'IBM Plex Sans', -apple-system, sans-serif"
+        }
+      },
+      blueprint: {
+        label: "Swiss Blueprint",
+        brand: "LedgerAsk",
+        displaySpec: "'Space Grotesk', sans-serif",
+        bodySpec: "'Plus Jakarta Sans', sans-serif",
+        vars: {
+          "--brand-canvas": "#F3F5F7",
+          "--brand-surface": "#FFFFFF",
+          "--brand-border": "#D5DCE2",
+          "--brand-ink": "#111820",
+          "--brand-muted": "#5A6675",
+          "--brand-accent": "#1B4D89",
+          "--brand-accent-soft": "rgba(27, 77, 137, 0.08)",
+          "--brand-clarify": "#D97706",
+          "--brand-clarify-soft": "rgba(217, 119, 6, 0.09)",
+          "--brand-sql-bg": "#0F172A",
+          "--font-display": "'Space Grotesk', sans-serif",
+          "--font-body": "'Plus Jakarta Sans', sans-serif"
+        }
+      },
+      espresso: {
+        label: "Espresso & Brass",
+        brand: "LedgerAsk",
+        displaySpec: "'Newsreader', Georgia, serif",
+        bodySpec: "'IBM Plex Sans', -apple-system, sans-serif",
+        vars: {
+          "--brand-canvas": "#141210",
+          "--brand-surface": "#1E1B18",
+          "--brand-border": "#302B26",
+          "--brand-ink": "#F2ECE4",
+          "--brand-muted": "#9E9488",
+          "--brand-accent": "#C89D66",
+          "--brand-accent-soft": "rgba(200, 157, 102, 0.14)",
+          "--brand-clarify": "#7B9E89",
+          "--brand-clarify-soft": "rgba(123, 158, 137, 0.14)",
+          "--brand-sql-bg": "#0E0D0B",
+          "--font-display": "'Newsreader', Georgia, serif",
+          "--font-body": "'IBM Plex Sans', -apple-system, sans-serif"
+        }
+      }
+    };
+
+    let currentDatasetKey = null;
+    let currentThemeKey = "archival";
+
+    /* =====================================================================
+       NAVIGATION
+    ===================================================================== */
+    function navigate(screen) {
+      document.querySelectorAll(".screen-view").forEach(el => el.classList.add("hidden"));
+      const target = document.getElementById(`screen-${screen}`);
+      if (target) {
+        target.classList.remove("hidden");
+        target.classList.remove("animate-fade-up");
+        void target.offsetWidth;
+        target.classList.add("animate-fade-up");
+      }
+
+      document.querySelectorAll(".nav-tab").forEach(tab => {
+        tab.classList.toggle("active", tab.dataset.screen === screen);
+      });
+
+      document.querySelectorAll(".mobile-pill").forEach(pill => {
+        const isActive = pill.dataset.screen === screen;
+        pill.style.backgroundColor = isActive ? "var(--brand-accent)" : "transparent";
+        pill.style.color = isActive ? "#FFFFFF" : "var(--brand-muted)";
+      });
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    /* =====================================================================
+       WORKSPACE & AMBIGUITY DETECTION
+    ===================================================================== */
+    function handleHeroSubmit(e) {
+      e.preventDefault();
+      const val = document.getElementById("hero-input").value.trim() || "Who was the best customer last month?";
+      jumpToPrompt(val);
+    }
+
+    function jumpToPrompt(prompt) {
+      navigate("workspace");
+      runPrompt(prompt);
+    }
+
+    function handleWorkspaceSubmit(e) {
+      e.preventDefault();
+      const val = document.getElementById("workspace-input").value.trim();
+      if (!val) return;
+      runPrompt(val);
+    }
+
+    function runPrompt(prompt) {
+      document.getElementById("workspace-input").value = prompt;
+      document.getElementById("workspace-idle").classList.add("hidden");
+      const lower = prompt.toLowerCase();
+
+      if (lower.includes("best") || lower.includes("top customer") || lower.includes("most valuable")) {
+        document.getElementById("results-panel").classList.add("hidden");
+        const card = document.getElementById("clarification-card");
+        card.classList.remove("hidden");
+        document.querySelectorAll(".option-pill").forEach(b => b.classList.remove("selected"));
+      } else if (lower.includes("sign") || lower.includes("new customer")) {
+        document.getElementById("clarification-card").classList.add("hidden");
+        renderResult("signups");
+      } else {
+        document.getElementById("clarification-card").classList.add("hidden");
+        renderResult("quarter_revenue");
+      }
+    }
+
+    function dismissClarification() {
+      document.getElementById("clarification-card").classList.add("hidden");
+      if (!currentDatasetKey) {
+        document.getElementById("workspace-idle").classList.remove("hidden");
+      }
+    }
+
+    function selectClarification(metric) {
+      document.querySelectorAll(".option-pill").forEach(btn => {
+        btn.classList.toggle("selected", btn.textContent.trim() === metric);
+      });
+
+      const key = metric === "Order Count"
+        ? "best_orders"
+        : metric === "Repeat Visits"
+          ? "best_visits"
+          : "best_revenue";
+
+      setTimeout(() => {
+        renderResult(key);
+      }, 150);
+    }
+
+    function handleCustomClarification(e) {
+      e.preventDefault();
+      const val = document.getElementById("clarify-other-input").value.trim();
+      if (!val) return;
+      showToast(`Clarified using custom metric: "${val}"`);
+      renderResult("best_revenue");
+      document.getElementById("clarify-other-input").value = "";
+    }
+
+    function renderResult(key) {
+      currentDatasetKey = key;
+      const data = QUERY_DATASETS[key];
+      document.getElementById("workspace-idle").classList.add("hidden");
+
+      const panel = document.getElementById("results-panel");
+      panel.classList.remove("hidden");
+      panel.classList.remove("animate-fade-up");
+      void panel.offsetWidth;
+      panel.classList.add("animate-fade-up");
+
+      document.getElementById("result-title").textContent = data.title;
+      document.getElementById("result-subtitle").textContent = data.subtitle;
+      document.getElementById("chart-label").textContent = data.chartLabel;
+      document.getElementById("chart-meta").textContent = `${data.rows.length} records · ${data.execTime}`;
+
+      // Render KPIs
+      document.getElementById("kpi-grid").innerHTML = data.kpis.map(k => `
+        <div class="ledger-card rounded-lg p-5">
+          <div class="micro-label mb-2">${k.label}</div>
+          <div class="font-mono-num text-2xl font-medium text-ink">${k.value}</div>
+        </div>
+      `).join("");
+
+      // Render Animated Bar Chart
+      const maxVal = Math.max(...data.bars.map(b => b.val));
+      const chartEl = document.getElementById("bar-chart");
+      chartEl.innerHTML = data.bars.map(b => `
+        <div class="flex-1 flex flex-col items-center h-full justify-end gap-2">
+          <span class="font-mono-num text-[11px] text-muted">${b.display}</span>
+          <div class="w-full max-w-[68px] rounded-t-sm chart-bar-fill" style="height: 0%;" data-target="${Math.max(12, Math.round((b.val / maxVal) * 80))}%"></div>
+          <span class="text-xs text-ink truncate max-w-full">${b.label}</span>
+        </div>
+      `).join("");
+
+      // Trigger smooth bar height animation
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          chartEl.querySelectorAll(".chart-bar-fill").forEach(bar => {
+            bar.style.height = bar.dataset.target;
+          });
+        }, 40);
+      });
+
+      // Render Table
+      document.getElementById("result-table-head").innerHTML = `
+        <tr>
+          ${data.columns.map((c, idx) => `
+            <th class="px-5 py-3 micro-label font-normal ${idx === data.columns.length - 1 ? 'text-right' : ''}">${c}</th>
+          `).join("")}
+        </tr>
+      `;
+
+      document.getElementById("result-table-body").innerHTML = data.rows.map(row => `
+        <tr class="hover:bg-black/[0.02] transition-colors">
+          ${row.map((cell, idx) => `
+            <td class="px-5 py-3.5 ${idx === 0 ? 'font-medium text-ink' : 'text-muted'} ${idx >= 2 ? 'font-mono-num' : ''} ${idx === row.length - 1 ? 'text-right text-ink' : ''}">${cell}</td>
+          `).join("")}
+        </tr>
+      `).join("");
+
+      // Update SQL Drawer content
+      document.getElementById("sql-meta-time").textContent = `Execution: ${data.execTime}`;
+      document.getElementById("sql-meta-rows").textContent = `Rows: ${data.rows.length}`;
+      document.getElementById("sql-code-block").textContent = data.sql;
+    }
+
+    /* =====================================================================
+       SQL DRAWER, COPY & CSV EXPORT
+    ===================================================================== */
+    function openSqlDrawer() {
+      document.getElementById("sql-backdrop").classList.add("open");
+      document.getElementById("sql-drawer").classList.add("open");
+    }
+
+    function closeSqlDrawer() {
+      document.getElementById("sql-backdrop").classList.remove("open");
+      document.getElementById("sql-drawer").classList.remove("open");
+      document.getElementById("copy-feedback").textContent = "";
+    }
+
+    function copySql() {
+      const code = document.getElementById("sql-code-block").textContent;
+      const textarea = document.createElement("textarea");
+      textarea.value = code;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+      document.getElementById("copy-feedback").textContent = "Copied to clipboard";
+      setTimeout(() => { document.getElementById("copy-feedback").textContent = ""; }, 2000);
+    }
+
+    function exportCSV() {
+      if (!currentDatasetKey) return;
+      const data = QUERY_DATASETS[currentDatasetKey];
+      const csvLines = [
+        data.columns.join(","),
+        ...data.rows.map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+      ];
+      const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ledgerask_${currentDatasetKey}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded ledgerask_${currentDatasetKey}.csv`);
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById("toast");
+      toast.textContent = msg;
+      toast.style.opacity = "1";
+      setTimeout(() => { toast.style.opacity = "0"; }, 2400);
+    }
+
+    /* =====================================================================
+       SCHEMA EXPLORER & HISTORY
+    ===================================================================== */
+    function renderSchemaAndHistory() {
+      const acc = document.getElementById("schema-accordion");
+      acc.innerHTML = SCHEMA_TABLES.map((t, idx) => `
+        <div class="ledger-card rounded-lg overflow-hidden">
+          <button onclick="toggleTable(${idx})" class="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-black/[0.015] transition-colors">
+            <div class="flex items-center gap-3">
+              <span class="font-mono-num text-sm font-medium text-ink">${t.name}</span>
+              <span class="text-xs text-muted hidden sm:inline">${t.cols.length} columns</span>
+            </div>
+            <svg id="chev-${idx}" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="text-muted transition-transform ${idx === 0 ? 'rotate-180' : ''}"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div id="table-body-${idx}" class="${idx === 0 ? '' : 'hidden'} border-t ledger-border">
+            <p class="px-5 py-2.5 text-xs text-muted border-b ledger-border" style="background-color: var(--brand-canvas);">${t.desc}</p>
+            <div class="divide-y ledger-border">
+              ${t.cols.map(c => `
+                <div class="px-5 py-2.5 flex items-center justify-between text-xs font-mono-num">
+                  <span class="text-ink">${c[0]}</span>
+                  <div class="flex items-center gap-3">
+                    <span class="text-muted">${c[1]}</span>
+                    <span class="px-1.5 py-0.5 rounded border ledger-border text-[10px] text-muted">${c[2]}</span>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `).join("");
+
+      const hist = document.getElementById("history-list");
+      hist.innerHTML = QUERY_HISTORY.map(h => `
+        <button onclick="loadHistory('${h.key}', '${h.prompt.replace(/'/g, "\\'")}')" class="w-full px-5 py-4 text-left hover:bg-black/[0.02] transition-colors">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-sm font-medium text-ink">${h.prompt}</span>
+            <span class="font-mono-num text-[11px] text-muted shrink-0">${h.time}</span>
+          </div>
+          <div class="text-xs font-mono-num text-muted">${h.note}</div>
+        </button>
+      `).join("");
+    }
+
+    function toggleTable(idx) {
+      document.getElementById(`table-body-${idx}`).classList.toggle("hidden");
+      document.getElementById(`chev-${idx}`).classList.toggle("rotate-180");
+    }
+
+    function loadHistory(key, prompt) {
+      navigate("workspace");
+      document.getElementById("workspace-input").value = prompt;
+      document.getElementById("clarification-card").classList.add("hidden");
+      renderResult(key);
+    }
+
+    /* =====================================================================
+       WHITE-LABEL THEME SWITCHER
+    ===================================================================== */
+    function applyTheme(key) {
+      currentThemeKey = key;
+      const theme = THEMES[key];
+      const root = document.documentElement;
+
+      Object.entries(theme.vars).forEach(([cssVar, val]) => {
+        root.style.setProperty(cssVar, val);
+      });
+
+      document.getElementById("active-theme-label").textContent = theme.label;
+
+      ["archival", "blueprint", "espresso"].forEach(k => {
+        const card = document.getElementById(`theme-card-${k}`);
+        if (card) {
+          card.style.borderColor = k === key ? "var(--brand-accent)" : "var(--brand-border)";
+          card.style.borderWidth = k === key ? "2px" : "1px";
+        }
+      });
+
+      renderTokenSwatches(theme);
+    }
+
+    function renderTokenSwatches(theme) {
+      const tokens = [
+        ["Canvas", theme.vars["--brand-canvas"]],
+        ["Surface", theme.vars["--brand-surface"]],
+        ["Primary Accent", theme.vars["--brand-accent"]],
+        ["Clarify Accent", theme.vars["--brand-clarify"]],
+        ["Primary Ink", theme.vars["--brand-ink"]],
+        ["SQL Background", theme.vars["--brand-sql-bg"]]
+      ];
+
+      document.getElementById("token-swatches").innerHTML = tokens.map(([name, hex]) => `
+        <div class="flex items-center gap-3 p-2.5 rounded border ledger-border">
+          <span class="w-8 h-8 rounded shrink-0 border border-black/10" style="background-color: ${hex};"></span>
+          <div class="min-w-0">
+            <div class="text-xs font-medium text-ink truncate">${name}</div>
+            <div class="font-mono-num text-[11px] text-muted">${hex}</div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // Initialize App
+    window.addEventListener("DOMContentLoaded", () => {
+      renderSchemaAndHistory();
+      applyTheme("archival");
+      navigate("overview");
+    });
+  </script>
+</body>
+</html>

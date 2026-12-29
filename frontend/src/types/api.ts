@@ -1,0 +1,72 @@
+export type ScreenId = 'overview' | 'workspace' | 'schema' | 'whitelabel';
+
+export interface HealthResponse {
+  status: string;
+  service: string;
+  mode: 'live' | 'demo';
+  gemini_configured: boolean;
+  database_configured: boolean;
+}
+
+export interface TenantRecord {
+  tenant_id: string;
+  slug: string;
+  name: string;
+  logo_url: string | null;
+  theme_json: Record<string, string>;
+}
+
+export interface ColumnSchema {
+  name: string;
+  type: string;
+  constraint: string;
+}
+
+export interface TableSchema {
+  name: string;
+  description: string;
+  rls_enabled: boolean;
+  columns: ColumnSchema[];
+}
+
+export interface SchemaResponse {
+  tables: TableSchema[];
+  readonly_role: string;
+  rls_policy: string;
+}
+
+export interface AskClarificationResponse {
+  status: 'needs_clarification';
+  question: string;
+  options: string[];
+  original_question: string;
+  tenant_slug: string;
+  mode: 'live' | 'demo';
+}
+
+export interface AskReadyResponse {
+  status: 'ready';
+  title: string;
+  explanation: string;
+  chart_type: 'kpi' | 'bar' | 'line' | 'table';
+  sql_query: string;
+  columns: string[];
+  rows: (string | number | boolean | null)[][];
+  row_count: number;
+  execution_time_ms: number;
+  tenant_id: string;
+  tenant_slug: string;
+  tenant_name: string;
+  mode: 'live' | 'demo';
+}
+
+export type AskResponse = AskClarificationResponse | AskReadyResponse;
+
+export interface QueryHistoryEntry {
+  id: string;
+  prompt: string;
+  clarification?: string;
+  note: string;
+  tenantSlug: string;
+  timestamp: string;
+}

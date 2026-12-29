@@ -1,0 +1,157 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --brand-canvas: #F7F5F0;
+  --brand-surface: #FFFFFF;
+  --brand-border: #E5E0D8;
+  --brand-ink: #1C1917;
+  --brand-muted: #6B655D;
+  --brand-accent: #1F4E46;
+  --brand-accent-ink: #FFFFFF;
+  --brand-accent-soft: rgba(31, 78, 70, 0.08);
+  --brand-clarify: #C2593F;
+  --brand-clarify-soft: rgba(194, 89, 63, 0.08);
+  --brand-sql-bg: #181C1A;
+  --brand-sql-ink: #E6EBE8;
+  --brand-sql-muted: #8B9A93;
+  --brand-sql-kw: #8CC5B6;
+  --brand-sql-str: #E3A387;
+
+  --font-display: 'Instrument Serif', Georgia, serif;
+  --font-body: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--brand-canvas);
+  color: var(--brand-ink);
+  font-family: var(--font-body);
+  transition: background-color 200ms ease, color 200ms ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-body {
+  font-family: var(--font-body);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-card {
+  background-color: var(--brand-surface);
+  border: 1px solid var(--brand-border);
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+}
+
+.ledger-border {
+  border-color: var(--brand-border);
+  transition: border-color 200ms ease;
+}
+
+.micro-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brand-muted);
+}
+
+.nav-tab {
+  position: relative;
+  padding: 6px 2px;
+  font-size: 14px;
+  color: var(--brand-muted);
+  transition: color 200ms ease;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.nav-tab:hover {
+  color: var(--brand-ink);
+}
+
+.nav-tab.active {
+  color: var(--brand-ink);
+  font-weight: 500;
+}
+
+.nav-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -17px;
+  height: 2px;
+  background-color: var(--brand-accent);
+  transition: background-color 200ms ease;
+}
+
+.clarify-panel {
+  background-color: var(--brand-surface);
+  border: 1px solid var(--brand-clarify);
+  border-left-width: 3px;
+  transition: background-color 200ms ease, border-color 200ms ease;
+}
+
+.option-pill {
+  border: 1px solid var(--brand-border);
+  background-color: var(--brand-canvas);
+  color: var(--brand-ink);
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+}
+
+.option-pill:hover {
+  border-color: var(--brand-clarify);
+  background-color: var(--brand-clarify-soft);
+}
+
+.option-pill.selected {
+  border-color: var(--brand-accent);
+  background-color: var(--brand-accent);
+  color: var(--brand-accent-ink);
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.btn-accent {
+  background-color: var(--brand-accent);
+  color: var(--brand-accent-ink);
+  transition: background-color 200ms ease, color 200ms ease, opacity 180ms ease;
+}
+
+.btn-accent:hover {
+  opacity: 0.92;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--brand-border);
+  border-radius: 4px;
+}
